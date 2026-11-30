@@ -1,6 +1,6 @@
 import * as core from "../core";
 import { hexToBytes } from "@noble/hashes/utils.js";
-import { local, session, getSettings, setDataKey, newDataKey, label, syncMinerAlert, type MinerWatch, type Settings, type Site } from "../ext/platform";
+import { isExtension, local, session, getSettings, setDataKey, newDataKey, label, syncMinerAlert, type MinerWatch, type Settings, type Site } from "../ext/platform";
 import { noteWallet } from "../ext/stats";
 
 // Everything the screens need from the wallet engine, in one place.
@@ -315,9 +315,20 @@ export async function findOldQuantumAddress(secrets: core.Secrets, net: core.Net
   return made;
 }
 
-export async function pay(secrets: core.Secrets, net: core.Network, snap: core.Snapshot, p: core.Plan): Promise<string> {
+/**
+ * `before` (1.0.7) is called with the transaction's ID once it is signed and before the network sees it: what must be
+ * written down for this payment to be found again (a bridge crossing) is written there. If it fails, nothing is sent.
+ */
+export async function pay(secrets: core.Secrets, net: core.Network, snap: core.Snapshot, p: core.Plan, before?: (txid: string) => Promise<void>): Promise<string> {
   const account = core.accountOf(secrets, net);
   const { hex, txid } = core.sign(p, snap, account, net);
+  if (before) {
+    try {
+      await before(txid);
+    } catch {
+      throw new Error("Keshi could not save a record of this payment on this device, so it was not sent. Free some space in your browser or restart it, then try again. Nothing was sent.");
+    }
+  }
   const answered = await new core.Indexer(net).broadcast(hex);
   // The transaction ID is worked out here; a server naming another one did not send this payment.
   if (answered.toLowerCase() !== txid) throw new Error("The network answered with a different transaction. Check Activity before sending again.");
@@ -759,6 +770,11 @@ export interface Crossing {
   then?: "sell";
   /** What the bridge's quote said would be issued, fee taken: the most a sale tied to this crossing may offer. */
   net?: bigint;
+  /**
+   * Written down before the payment left (1.0.7), and not yet known to have gone out: the network's answer was lost
+   * or unclear. Cleared once the network confirms it; the record is dropped when the network clearly refused.
+   */
+  unsure?: boolean;
 }
 
 export interface EthHoldings {
@@ -783,14 +799,20 @@ export async function ethHoldings(secrets: core.Secrets): Promise<EthHoldings> {
 }
 
 /** What moved on the wallet's Ethereum address, newest first. Kept a minute so the tab opens at once. */
-const ethActivityCache = new Map<string, { at: number; items: core.EthActivity[] }>();
+const ethActivityCache = new Map<string, { at: number; items: core.EthActivity[]; partial: boolean; skipped: boolean }>();
 export async function ethActivity(secrets: core.Secrets, fresh = false): Promise<core.EthActivity[]> {
+  return (await ethHistory(secrets, fresh)).items;
+}
+/** The same, and whether it is all of it (1.0.7): `partial` when the public explorer had more than Keshi reads. */
+export async function ethHistory(secrets: core.Secrets, fresh = false): Promise<{ items: core.EthActivity[]; partial: boolean; skipped: boolean }> {
   const { address } = core.ethAccountOf(secrets);
   const hit = ethActivityCache.get(address);
-  if (hit && !fresh && Date.now() - hit.at < 60_000) return hit.items;
-  const items = await core.loadEthActivity(address);
-  ethActivityCache.set(address, { at: Date.now(), items });
-  return items;
+  if (hit && !fresh && Date.now() - hit.at < 60_000) return hit;
+  const got = await core.loadEthHistory(address);
+  const kept = { at: Date.now(), ...got };
+  // An incomplete reading is not kept for a minute: the next look asks again.
+  if (!got.skipped) ethActivityCache.set(address, kept);
+  return kept;
 }
 
 /** Swap on Uniswap from the wallet's own Ethereum address. */
@@ -831,8 +853,23 @@ async function bridgeBack_(secrets: core.Secrets, amount: bigint, pearlAddress: 
   try {
     const tx = await rpc.prepare(acct.address, core.BRIDGE_CONTROLLER, core.callData.requestBurn(amount, pearlAddress));
     const signed = core.signEthTx(tx, acct.privateKey);
-    const hash = await rpc.send(signed.raw, signed.hash);
-    await addCrossing({ txid: hash, eth: acct.address, amount, at: Date.now(), back: true });
+    // Written down before it leaves (1.0.7): the return is in "Your crossings" from the moment it is signed, so a
+    // lost answer or a closed window never leaves wPRL on its way with no record. If it cannot be written, nothing is sent.
+    const record: Crossing = { txid: signed.hash.toLowerCase(), eth: acct.address, amount, at: Date.now(), back: true };
+    try {
+      await addCrossing({ ...record, unsure: true });
+    } catch {
+      throw new Error(core.NOT_RECORDED);
+    }
+    let hash: string;
+    try {
+      hash = await rpc.send(signed.raw, signed.hash);
+    } catch (e) {
+      // A clear refusal: nothing left, the record goes. Anything else: it stays, marked as not confirmed.
+      if (core.ethRefused(e)) await dropCrossing(record.txid).catch(() => {});
+      throw e;
+    }
+    await addCrossing(record).catch(() => {});
     await watchCrossing(hash, true).catch(() => {});
     if (!(await rpc.wait(hash))) throw new Error("Ethereum rejected the return. Your wPRL was not moved; only the Ethereum fee was spent.");
     return hash;
@@ -862,7 +899,9 @@ export const crossings = async (eth: string): Promise<Crossing[]> => ((await loc
 export const bridgeAlertOn = async (): Promise<boolean> => (await local.get<boolean>("bridgeAlert")) !== false;
 export async function setBridgeAlert(on: boolean): Promise<void> {
   await local.set("bridgeAlert", on);
-  if (!on) await local.remove("bridgeWatch");
+  if (!on) {
+    await local.remove("bridgeWatch");
+  }
 }
 /** Hands a crossing to the background alert: its transaction number and direction only, kept until it arrives (three days at most). */
 export async function watchCrossing(txid: string, back: boolean): Promise<void> {
@@ -870,8 +909,14 @@ export async function watchCrossing(txid: string, back: boolean): Promise<void> 
   const list = core.readWatch(await local.get<unknown>("bridgeWatch"), Date.now());
   await local.set("bridgeWatch", core.readWatch([{ txid, back, at: Date.now() }, ...list.filter((w) => w.txid !== txid)], Date.now()));
 }
-export async function addCrossing(c: Crossing): Promise<void> {
+/** Forgets a crossing whose payment the network clearly refused: nothing left, so there is nothing to follow. */
+export async function dropCrossing(txid: string): Promise<void> {
   const all = (await local.get<Crossing[]>("crossings")) ?? [];
+  await local.set("crossings", all.filter((x) => x.txid !== txid));
+}
+/** Adds a crossing, or writes again over the one with the same transaction (never twice in the list). */
+export async function addCrossing(c: Crossing): Promise<void> {
+  const all = ((await local.get<Crossing[]>("crossings")) ?? []).filter((x) => x.txid !== c.txid);
   // Up to 30 per account, so a busy account never pushes another one's records out.
   const mine = [c, ...all.filter((x) => x.eth.toLowerCase() === c.eth.toLowerCase())].slice(0, 30);
   await local.set("crossings", [...mine, ...all.filter((x) => x.eth.toLowerCase() !== c.eth.toLowerCase())]);

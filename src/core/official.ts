@@ -72,7 +72,9 @@ export function parseForks(paramsGo: string): Fork[] {
     if (!Number.isSafeInteger(height) || height <= 0) continue;
     // "SaltedSeed" -> "Salted seed", "MoE" stays "MoE", "FP8" stays "FP8".
     const words = m[1]!.replace(/([a-z0-9])([A-Z][a-z])/g, "$1 $2").split(" ");
-    out.push({ name: words.map((w, i) => (i === 0 || /[A-Z0-9]{2}/.test(w) ? w : w.toLowerCase())).join(" "), height });
+    // Pearl writes the field "Fp8ForkHeight"; the fork itself is called FP8 (1.0.7): a short letters-then-digits word is an acronym.
+    const acronym = (w: string) => (/^[A-Z][a-z]{1,2}[0-9]{1,2}$/.test(w) ? w.toUpperCase() : w);
+    out.push({ name: words.map((w, i) => (i === 0 || /[A-Z0-9]{2}/.test(w) ? acronym(w) : w.toLowerCase())).join(" "), height });
   }
   return out.slice(0, 40);
 }

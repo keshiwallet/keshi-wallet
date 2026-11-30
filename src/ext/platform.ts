@@ -151,6 +151,8 @@ export interface Settings {
   privateSend?: boolean;
   /** The three-step explanation on Buy with USDT has been read and closed. */
   usdtIntroSeen?: boolean;
+  /** The language of the screens and notifications (1.0.7). Absent or "auto": the browser's, Chinese or else English. */
+  language?: "auto" | "en" | "zh";
 }
 
 /** The pool followed from the Mining tab, and the alert when a worker stops. Stored sealed. */

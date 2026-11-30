@@ -6,9 +6,14 @@ import { formatPrl } from "../core/amount";
 import { sendSignal } from "./stats";
 import { payoutSplit, payoutStep, readingOf, type PayoutMemory } from "../core/payout";
 import { arrivalText, Bridge, readWatch, watchAfter, watchStep, type CrossingStatus } from "../core/bridge";
+import { resolveLang, translator } from "../core/lang";
+import { ZH_NOTIFY } from "../core/zhNotify";
+import { priceAlertStep, priceAlertText, readDue, readPriceAlert, type Reached } from "../core/priceAlert";
+import { Exchange } from "../core/exchange";
+import { MarketData } from "../core/market";
 
-// Background worker. It signs nothing itself: it routes requests from websites
-// to an approval window, auto-locks, and announces incoming PRL. It reads the
+// Background worker. It routes requests from websites to an approval window,
+// auto-locks, and announces incoming PRL. It never signs anything. It reads the
 // unlocked session only to open the encrypted list of connected sites.
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -31,6 +36,26 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 });
 
 let queue: Promise<unknown> = Promise.resolve();
+
+/**
+ * Every notification leaves from here (1.0.7), in the language chosen in Settings: English as written, or its Chinese
+ * text when the phrasebook has one. A text it does not know is sent in English.
+ */
+const zh = translator(ZH_NOTIFY);
+/** Resolves to true once the browser took the notification, false when it could not be shown. It never throws. */
+function announce(n: { title: string; message: string }): Promise<boolean> {
+  const show = (title: string, message: string) =>
+    new Promise<boolean>((done) => {
+      try {
+        chrome.notifications.create({ type: "basic", iconUrl: chrome.runtime.getURL("icon/128.png"), title, message }, () => done(!chrome.runtime.lastError));
+      } catch {
+        done(false);
+      }
+    });
+  return getSettings()
+    .then((s) => (resolveLang(s.language, globalThis.navigator?.language) === "zh" ? show(zh(n.title) ?? n.title, zh(n.message) ?? n.message) : show(n.title, n.message)))
+    .catch(() => show(n.title, n.message));
+}
 
 /** The background can read the user's encrypted data only while the wallet is unlocked. */
 async function loadKey(): Promise<boolean> {
@@ -145,6 +170,8 @@ chrome.alarms.onAlarm.addListener(async () => {
   await checkMiner().catch(() => {});
   // The bridge's arrival alert (1.0.6b) works locked too: it holds only the transaction numbers of crossings on their way.
   await checkBridge().catch(() => {});
+  // The Pearl price alert (1.0.7): nothing is asked unless a price was set in Settings.
+  await checkPrice().catch(() => {});
   // Only for those who ticked "Count my wallet": one anonymous signal a day. It does nothing otherwise, and never throws.
   void sendSignal();
   const unlocked = await loadKey();
@@ -183,10 +210,7 @@ chrome.alarms.onAlarm.addListener(async () => {
     if (split && split.payout > 0n) notifyPayout(paid!, split.payout, !!hidden);
     const rest = split ? split.rest : delta;
     if (rest > 0n) {
-      chrome.notifications.create({
-        type: "basic",
-        iconUrl: chrome.runtime.getURL("icon/128.png"),
-        title: "PRL received",
+      announce({ title: "PRL received",
         // With the balance hidden in Keshi, the amount stays out of the system's notification centre too.
         message: hidden ? "PRL arrived in your wallet." : `+${formatPrl(rest)} PRL arrived in your wallet.`,
       });
@@ -227,19 +251,60 @@ async function checkBridge(): Promise<void> {
     // Best effort from here: a notification the system refuses is not retried.
     for (const t of [...ended, ...held.map((watch) => ({ watch, phase: "review" as const }))]) {
       const text = arrivalText(t.watch.back, t.phase);
-      if (text) chrome.notifications.create({ type: "basic", iconUrl: chrome.runtime.getURL("icon/128.png"), title: text.title, message: text.message });
+      if (text) announce({ title: text.title, message: text.message });
     }
   } finally {
     bridgeRound = false;
   }
 }
 
+/**
+ * The Pearl price alert (1.0.7). While a price is set in Settings, Pearl's public price is read about every five
+ * minutes: SafeTrade's last trade, or CoinGecko's figure when SafeTrade does not answer. A price reached is announced
+ * once and forgotten. Nothing about the wallet is sent: the request is the same one anybody's browser makes.
+ */
+async function checkPrice(): Promise<void> {
+  // A target reached earlier whose notification could not be shown is tried again first, every minute, for six hours.
+  await showDue();
+  const alert = readPriceAlert(await local.get<unknown>("priceAlert"));
+  if (!alert) return;
+  const last = (await session.get<number>("price:checked")) ?? 0;
+  if (Date.now() - last < 5 * 60_000 - 5_000) return;
+  await session.set("price:checked", Date.now());
+  const ask: typeof fetch = (url, init) => fetch(url, { ...init, cache: "no-store", credentials: "omit" });
+  let price = await new Exchange(ask, undefined, "usdt").ticker().then((t) => t.last, () => NaN);
+  if (!(Number.isFinite(price) && price > 0)) price = await new MarketData(ask).info().then((i) => i.price, () => NaN);
+  if (!(Number.isFinite(price) && price > 0)) return;
+  // Read again: the alert may have been changed or turned off while the price was asked.
+  const now = readPriceAlert(await local.get<unknown>("priceAlert"));
+  if (!now) return;
+  const { fired, next } = priceAlertStep(now, price);
+  if (!fired.length) return;
+  // Saved first, announced second (1.0.7): the target leaves the watch list and joins the notifications still to
+  // show in the same step, so it is neither announced every five minutes nor lost when the browser cannot show it.
+  const at = Date.now();
+  const reached: Reached[] = fired.map((f) => ({ side: f.side, target: f.target, price, at }));
+  await local.set("priceAlertDue", [...readDue(await local.get<unknown>("priceAlertDue"), at), ...reached]);
+  await local.set("priceAlertLast", reached[reached.length - 1]);
+  if (next) await local.set("priceAlert", next);
+  else await local.remove("priceAlert");
+  await showDue();
+}
+
+/** Shows the price notifications still due; one that the browser took is forgotten, the others wait for the next minute. */
+async function showDue(): Promise<void> {
+  const stored = await local.get<unknown>("priceAlertDue");
+  if (stored === undefined) return;
+  const due = readDue(stored, Date.now());
+  const left: Reached[] = [];
+  for (const r of due) if (!(await announce(priceAlertText(r.side, r.target, r.price)))) left.push(r);
+  if (left.length) await local.set("priceAlertDue", left);
+  else await local.remove("priceAlertDue");
+}
+
 function notifyPayout(address: string, amount: bigint, hidden: boolean): void {
   const short = `${address.slice(0, 8)}…${address.slice(-4)}`;
-  chrome.notifications.create({
-    type: "basic",
-    iconUrl: chrome.runtime.getURL("icon/128.png"),
-    // Named for what is known: PRL arrived on that address. Anyone can send PRL to an address, so it is not called a payment "from your pool".
+  announce({ // Named for what is known: PRL arrived on that address. Anyone can send PRL to an address, so it is not called a payment "from your pool".
     title: "PRL received on your mining address",
     message: hidden ? `PRL arrived on ${short}.` : `+${formatPrl(amount)} PRL arrived on ${short}.`,
   });
@@ -288,10 +353,7 @@ async function checkMiner(): Promise<void> {
   // Stopped following meanwhile: say nothing and keep nothing.
   if ((await local.get<MinerAlert>("minerAlert"))?.address !== m.address) return;
   if (fresh.length) {
-    chrome.notifications.create({
-      type: "basic",
-      iconUrl: chrome.runtime.getURL("icon/128.png"),
-      title: fresh.length === 1 ? `${fresh[0]} stopped mining` : `${fresh.length} workers stopped mining`,
+    announce({ title: fresh.length === 1 ? `${fresh[0]} stopped mining` : `${fresh.length} workers stopped mining`,
       message: `No work received for ${m.afterMinutes} min or more. ${Math.max(0, total - offline.length)} of ${total} worker${total === 1 ? "" : "s"} still mining.`,
     });
   }
@@ -300,18 +362,12 @@ async function checkMiner(): Promise<void> {
   // One notification however many workers dropped at once (a farm-wide throttle is one event).
   if (drop.fresh.length === 1) {
     const d = drop.fresh[0]!;
-    chrome.notifications.create({
-      type: "basic",
-      iconUrl: chrome.runtime.getURL("icon/128.png"),
-      title: `${d.name} hashrate dropped`,
+    announce({ title: `${d.name} hashrate dropped`,
       message: `${formatHashrate(d.now)} now, usually ${formatHashrate(d.usual)}. Still sending work.`,
     });
   } else if (drop.fresh.length > 1) {
     const sum = (k: "now" | "usual") => drop.fresh.reduce((a, d) => a + d[k], 0);
-    chrome.notifications.create({
-      type: "basic",
-      iconUrl: chrome.runtime.getURL("icon/128.png"),
-      title: `${drop.fresh.length} workers run under their usual hashrate`,
+    announce({ title: `${drop.fresh.length} workers run under their usual hashrate`,
       message: `${formatHashrate(sum("now"))} now, usually ${formatHashrate(sum("usual"))} between them. Still sending work.`,
     });
   }

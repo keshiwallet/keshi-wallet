@@ -1,7 +1,7 @@
 import { keccak_256 } from "@noble/hashes/sha3.js";
 import { bytesToHex, concatBytes, hexToBytes } from "@noble/hashes/utils.js";
 import { WPRL_CONTRACT } from "./bridge";
-import { callData, signEthTx, type EthRpc } from "./eth";
+import { callData, NOT_RECORDED, signEthTx, type EthRpc } from "./eth";
 import { ambiguous, groupThousands } from "./amount";
 
 // Swapping wPRL and USDT on Uniswap v3 (Ethereum mainnet), from the wallet's
@@ -266,7 +266,10 @@ export async function swapRoute(
   fee?: { bips: bigint; recipient: string },
   slippageBps = 100n,
   eth = false,
-  /** Called with the swap's hash as soon as it is sent, before it is in a block. */
+  /**
+   * Called with the swap's hash once it is signed and before the network sees it (1.0.7; it used to be called just
+   * after sending): the caller writes it down there. If that fails, the swap is not sent.
+   */
   onSent?: (hash: string) => Promise<void> | void,
 ): Promise<string> {
   const tokenIn = route.tokens[0]!, tokenOut = route.tokens[route.tokens.length - 1]!;
@@ -305,8 +308,15 @@ export async function swapRoute(
     : fee
       ? [routeData.swap(path, ROUTER_ITSELF, route.amountIn, minOut), routeData.sweepWithFee(tokenOut, minOut, account.address, fee.bips, fee.recipient)]
       : [routeData.swap(path, account.address, route.amountIn, minOut)];
-  const hash = await send(UNI_ROUTER, routeData.multicallBy(deadline(), calls), ethIn ? route.amountIn : 0n, true);
-  await onSent?.(hash);
+  const signedSwap = signEthTx(await rpc.prepare(account.address, UNI_ROUTER, routeData.multicallBy(deadline(), calls), ethIn ? route.amountIn : 0n), account.privateKey);
+  if (onSent) {
+    try {
+      await onSent(signedSwap.hash.toLowerCase());
+    } catch {
+      throw new Error(NOT_RECORDED);
+    }
+  }
+  const hash = await rpc.send(signedSwap.raw, signedSwap.hash, true, account.address);
   if (!(await rpc.wait(hash))) throw new Error("The swap was refused, usually because the price moved. Nothing was exchanged; only the Ethereum fee was spent.");
   return hash;
 }

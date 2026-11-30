@@ -218,6 +218,11 @@ export function delegationOf(code: string): string | null {
 /** keccak256("Transfer(address,address,uint256)"): the event every ERC-20 emits when tokens move. */
 export const TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 
+/** Said when the record of a transaction cannot be written on this device: the transaction is then not sent. */
+export const NOT_RECORDED = "Keshi could not save a record of this transaction on this device, so it was not sent. Free some space in your browser or restart it, then try again. Nothing was sent.";
+/** An answer that is about the transaction itself (its fee, number or balance): it did not go out. Anything else leaves it unknown. */
+export const ethRefused = (e: unknown): boolean => e instanceof Error && (e.message === NOT_RECORDED || /insufficient|nonce|underpriced|exceeds|revert|fee/i.test(e.message));
+
 export class EthRpc {
   constructor(
     private fetcher: typeof fetch = (...a) => fetch(...a),
@@ -254,6 +259,13 @@ export class EthRpc {
   async delegation(address: string): Promise<string | null> {
     const code = String((await this.call("eth_getCode", [address, "latest"])) ?? "0x").toLowerCase();
     return delegationOf(code);
+  }
+  /** Time of the latest block, in seconds. */
+  async latestTime(): Promise<number> {
+    const b = await this.call("eth_getBlockByNumber", ["latest", false]);
+    const t = Number(BigInt(b?.timestamp ?? "0x0"));
+    if (!Number.isSafeInteger(t) || t <= 0) throw new Error("Ethereum server gave an unreadable answer");
+    return t;
   }
   /** Current price of gas, in wei. */
   async gasPrice(): Promise<bigint> {
@@ -420,10 +432,15 @@ export class EthRpc {
    */
   async send(raw: string, hash?: string, swap = false, from?: string): Promise<string> {
     // Written down before it leaves (1.0.6): the hash and number of every signed transaction, so that one whose
-    // answer is lost on the way back can still be found. A record that cannot be saved does not stop the send.
+    // answer is lost on the way back can still be found. Since 1.0.7 a record that cannot be saved stops the send:
+    // a transaction Keshi could not find again afterwards is not sent at all.
     if (hash && sendJournal) {
       const n = nonceOfRaw(raw);
-      await sendJournal(hash.toLowerCase(), n === null ? null : Number(n)).catch(() => {});
+      try {
+        await sendJournal(hash.toLowerCase(), n === null ? null : Number(n));
+      } catch {
+        throw new Error(NOT_RECORDED);
+      }
     }
     if (swap && this.viaPrivate) {
       const remember = (h: string) => {

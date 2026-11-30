@@ -259,3 +259,19 @@ export function speedUpPlan(
 
 /** The id of a signed transaction given as hex. */
 export const txidOfHex = (hex: string): string => Transaction.fromRaw(hexToBytes(hex), { allowUnknownOutputs: true }).id;
+
+/**
+ * The largest amount that, with Keshi's fee on it, fits in `budget` (1.0.7, for Max in Bridge):
+ * amount + commission(amount) <= budget, and no larger amount does.
+ */
+export function mostWithFee(budget: bigint, service?: Service): bigint {
+  if (budget <= 0n) return 0n;
+  let x = budget - commission(budget, service);
+  for (let i = 0; i < 8; i++) {
+    const y = budget - commission(x, service);
+    if (y === x) break;
+    x = y;
+  }
+  while (x > 0n && x + commission(x, service) > budget) x -= 1n;
+  return x;
+}

@@ -151,31 +151,54 @@ export function ethActivityOf(address: string, txs: any[], transfers: any[], int
 }
 
 type Fetch = typeof fetch;
+/** How long before the one retry of a request the explorer failed. */
+const RETRY_MS = 700;
 
-async function page(fetcher: Fetch, path: string, maxPages: number): Promise<any[]> {
+/** `more`: the list went on past the pages read. */
+async function page(fetcher: Fetch, path: string, maxPages: number, more?: { more: boolean }): Promise<any[]> {
   const items: any[] = [];
   let next: Record<string, unknown> | null = null;
   for (let i = 0; i < maxPages; i++) {
-    const q = new URLSearchParams(next ? Object.fromEntries(Object.entries(next).map(([k, v]) => [k, String(v)])) : {});
-    const res = await fetcher(`${BLOCKSCOUT}${path}${path.includes("?") ? "&" : "?"}${q}`, { headers: { accept: "application/json" }, cache: "no-store" });
+    // Null values are left out: the explorer refuses a field it does not expect, and "null" as text is one.
+    const q: string = new URLSearchParams(next ? Object.fromEntries(Object.entries(next).filter(([, v]) => v !== null && v !== undefined).map(([k, v]) => [k, String(v)])) : {}).toString();
+    // No "?" or "&" left hanging at the end of the address when there is nothing to add.
+    const url: string = `${BLOCKSCOUT}${path}${q ? (path.includes("?") ? "&" : "?") + q : ""}`;
+    const ask = (): Promise<Response> => fetcher(url, { headers: { accept: "application/json" }, cache: "no-store" });
+    // The public explorer sometimes answers with a server error for a moment: one more try before giving up (1.0.7).
+    let res: Response | null = await ask().catch(() => null);
+    if (!res || res.status >= 500) {
+      await new Promise((r) => setTimeout(r, RETRY_MS));
+      res = await ask();
+    }
     if (res.status === 404) return items; // an address Blockscout has never seen: nothing happened there yet
     if (!res.ok) throw new Error(`Ethereum history unavailable (${res.status})`);
     const j = await res.json();
     items.push(...(Array.isArray(j.items) ? j.items : []));
     next = j.next_page_params && typeof j.next_page_params === "object" ? j.next_page_params : null;
     if (!next) break;
+    // The last page allowed was read and the server still names a next one: older entries were left out.
+    if (i === maxPages - 1 && more) more.more = true;
   }
   return items;
 }
 
 /** The address's Ethereum history, newest first. `maxPages` × 50 entries per list at most. */
 export async function loadEthActivity(address: string, fetcher: Fetch = (...a) => fetch(...a), maxPages = 4): Promise<EthActivity[]> {
+  return (await loadEthHistory(address, fetcher, maxPages)).items;
+}
+
+/** The same, and whether it is all of it (1.0.7): `partial` when one of the lists went on past the pages read. */
+export async function loadEthHistory(address: string, fetcher: Fetch = (...a) => fetch(...a), maxPages = 4): Promise<{ items: EthActivity[]; partial: boolean; skipped: boolean }> {
+  const cut = { more: false };
+  // The third list (ETH paid out by contracts, such as the ETH of a swap) is the one the explorer fails most. Without
+  // it the rest is still shown, and said to be incomplete, instead of no Ethereum history at all (1.0.7).
+  let skipped = false;
   const [txs, transfers, internals] = await Promise.all([
-    page(fetcher, `/addresses/${address}/transactions`, maxPages),
-    page(fetcher, `/addresses/${address}/token-transfers?type=ERC-20`, maxPages),
-    page(fetcher, `/addresses/${address}/internal-transactions`, maxPages),
+    page(fetcher, `/addresses/${address}/transactions`, maxPages, cut),
+    page(fetcher, `/addresses/${address}/token-transfers?type=ERC-20`, maxPages, cut),
+    page(fetcher, `/addresses/${address}/internal-transactions`, maxPages, cut).catch(() => ((skipped = true), [] as any[])),
   ]);
-  return ethActivityOf(address, txs, transfers, internals);
+  return { items: ethActivityOf(address, txs, transfers, internals), partial: cut.more || skipped, skipped };
 }
 
 export const ETH_KIND_LABEL: Record<EthKind, string> = {
