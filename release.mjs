@@ -58,6 +58,8 @@ for (const target of ["chrome", "firefox"]) {
     const key = readFileSync("lifi.key", "utf8").trim();
     if (key && popup.includes(key)) fail(`${target}: the LI.FI key is inside the build.`);
   }
+  // 1Click is reached through Keshi's relay only: its own host appears nowhere in a release, and no partner key (a JWT) either.
+  for (const f of files(dir)) if (f.endsWith(".js") && /chaindefuser\.com|eyJhbGciOi/.test(readFileSync(f, "utf8"))) fail(`${f}: talks to 1Click directly or carries a key.`);
   if (!popup.includes('"https://lifi.keshiwallet.com"')) fail(`${target}: the build does not point LI.FI at Keshi's relay.`);
 }
 
@@ -88,4 +90,12 @@ for (const target of ["chrome", "firefox"]) {
   sums.push(`${createHash("sha256").update(readFileSync(`release/${name}`)).digest("hex")}  ${name}`);
 }
 writeFileSync("release/SHA256SUMS.txt", sums.join("\n") + "\n");
+// The notes name the Chrome package and its hash: written here from the file just made, never by hand (1.0.7).
+const notesFile = `RELEASE-NOTES-${version}.md`;
+const chromeLine = sums.find((l) => l.endsWith(`  keshi-chrome-${version}.zip`));
+if (existsSync(notesFile) && chromeLine) {
+  const notes = readFileSync(notesFile, "utf8");
+  if (!/^SHA-256: `[^`]*`$/m.test(notes)) fail(`${notesFile} has no "SHA-256:" line to fill in.`);
+  writeFileSync(notesFile, notes.replace(/^SHA-256: `[^`]*`$/m, `SHA-256: \`${chromeLine.split("  ")[0]}\``));
+}
 console.log(`\nRelease ${version} ready in release/:\n${sums.join("\n")}\nFees: swap ${fees.swapPercent}%, USDT buy ${fees.usdtBuyPercent ?? fees.swapPercent}%, bridge ${fees.bridgePercent}% (max ${fees.bridgeCapPrl} PRL), combine ${fees.combinePercent}% (max ${fees.combineCapPrl} PRL), mint ${fees.mintFlatPrl} PRL.`);

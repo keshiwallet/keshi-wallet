@@ -15,15 +15,16 @@ Keshi is a self-custody wallet for Pearl, free on Chrome. No account, no sign-up
 - Keshi is independent. It is not made by Pearl Research Labs, and it is not related to keshi.io, an unrelated project with a similar name.
 - Nobody, not even us, can recover your recovery phrase. Nobody from Keshi will ever ask you for it.
 
-This repository holds the code of the Keshi browser extension, so you can read it and check it. Version in this repository: **1.0.6**. It is a release candidate: at the time of this commit the Chrome Web Store still carries 1.0.5.
+This repository holds the code of the Keshi browser extension, so you can read it and check it. Version in this repository: **1.0.7**. It is a release candidate: at the time of this commit the Chrome Web Store still carries 1.0.6.
 
 ## What it does
 
 Send, receive, buy, swap, bridge, mint, and track your mining. One wallet, your keys.
 
 - Send and receive Pearl, speed up a pending payment, saved addresses
-- Buy and sell Pearl: BigONE, SafeTrade and Uniswap prices side by side for your amount, walking each order book (you trade on the exchange's own site)
-- Swap wPearl and ETH on Uniswap
+- Buy and sell Pearl: BigONE, SafeTrade, Gate and Uniswap prices side by side for your amount, walking each order book (you trade on the exchange's own site)
+- Swap wPRL and ETH on Uniswap
+- Keshi swap (testnet, in testing): Pearl against USDT straight from the wallet, with nobody holding the funds (two vaults, one secret)
 - Bridge Pearl to Ethereum and back with PearlBridge
 - Pearl-20 tokens and inscriptions: browse, mint, hold and send
 - Mining rewards tracking, and combining of small payouts
@@ -39,7 +40,8 @@ Send, receive, buy, swap, bridge, mint, and track your mining. One wallet, your 
 |---|---|
 | Send and receive Pearl | free |
 | Buy Pearl with USDT | 0.5% |
-| Swap wPearl / ETH | 0.3% |
+| Swap wPRL / ETH | 0.3% |
+| Keshi swap (testnet) | included in the price |
 | Bridge Pearl to Ethereum | 0.1% (max 3 Pearl), free on the way back |
 | Combine small payouts | 0.1% (max 2 Pearl) |
 | Mint a Pearl-20 token | 0.05 Pearl |
@@ -99,7 +101,7 @@ Keshi keeps no account and no server that holds your wallet. It runs two small s
 | www.pearlscriptions.com | The Pearl-20 token index |
 | api.pearlbridge.xyz | Bridge Pearl to Ethereum and back |
 | ethereum-rpc.publicnode.com, eth.drpc.org, eth.blockscout.com | Ethereum balances, history, swaps and sends |
-| lifi.keshiwallet.com | Keshi's relay to LI.FI for quotes and progress when buying wPearl with USDT from another chain. It only forwards those two read-only requests and holds Keshi's LI.FI key (code in `relay/`) |
+| lifi.keshiwallet.com | Keshi's relay to LI.FI for quotes and progress when buying wPRL with USDT from another chain. It only forwards those two read-only requests and holds Keshi's LI.FI key (code in `relay/`) |
 | arbitrum-one-rpc.publicnode.com, arbitrum.drpc.org, bsc-rpc.publicnode.com, bsc.drpc.org, polygon-bor-rpc.publicnode.com, polygon.drpc.org | Your USDT balance on Arbitrum, BNB Chain and Polygon, and the transaction that sends it |
 | www.bing.com, coindesk.com, cointelegraph.com, theblock.co, decrypt.co, cryptoslate.com, beincrypto.com | The news tab |
 
@@ -150,3 +152,5 @@ To try it without risk, switch to the testnet in Settings.
 ## Licence
 
 The code is published so that anyone can read and verify it. It is not open source: see [LICENSE](LICENSE). Third-party libraries keep their own licences.
+
+The USDT, USDC, SOL, BTC, BNB and DAI icons in `static/icon/coins/` come from [cryptocurrency-icons](https://github.com/spothq/cryptocurrency-icons) (CC0 1.0). Each mark belongs to its own project.

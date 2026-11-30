@@ -24,7 +24,10 @@ if (LIFI_PROXY) {
   base.content_security_policy.extension_pages = base.content_security_policy.extension_pages.replace("https://li.quest", relay);
 }
 const targets = {
-  chrome: { ...base, minimum_chrome_version: "111", background: { service_worker: "background.js" } },
+  // Gate's public prices (1.0.7): named in Chrome's host list so the price reads whatever headers Gate sends. Chrome shows
+  // no new warning and does not disable Keshi on update, because the content script already covers every https site and
+  // Chrome compares warnings, not lists. Firefox words its update prompt differently, so its list stays as it was.
+  chrome: { ...base, host_permissions: [...base.host_permissions, "https://api.gateio.ws/*"], minimum_chrome_version: "111", background: { service_worker: "background.js" } },
   firefox: {
     ...base,
     // Chrome's display name for a version ("1.0.6b"); Firefox has no such field.
