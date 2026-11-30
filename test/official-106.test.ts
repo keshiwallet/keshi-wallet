@@ -56,6 +56,10 @@ describe("Explore: forks scheduled in Pearl's code (1.0.6)", () => {
     expect(c.upcomingForks(c.parseForks(withFp8), 0)).toEqual([]);
     expect(c.upcomingForks([{ name: "Later", height: 999_999_999 }], 144_500)).toEqual([]);
     expect(c.parseForks("package chaincfg")).toEqual([]);
+    // Pearl's own spelling of the field is "Fp8ForkHeight" (1.0.7): the fork is still shown as FP8, and MoE keeps its case.
+    const asPearl = PARAMS.replace("SaltedSeedForkHeight: 99000,", "SaltedSeedForkHeight: 99000,\n\n\tFp8ForkHeight: 150_000,");
+    expect(c.upcomingForks(c.parseForks(asPearl), 144_500)[0]!.name).toBe("FP8");
+    expect(c.parseForks(asPearl)[0]!.name).toBe("MoE");
   });
 });
 

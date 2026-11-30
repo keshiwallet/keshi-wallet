@@ -80,10 +80,12 @@ describe("one Ethereum operation at a time, and a lasting record", () => {
     // Another wallet's record is not shown to this one, and the record is stored encrypted.
     expect(await store.ethJournal("0x" + "22".repeat(20), false)).toEqual([]);
     expect(globalThis.localStorage.getItem("keshi:ethJournal")).not.toContain(hash);
-    // A record that cannot be saved does not stop the transaction.
+    // Since 1.0.7 a record that cannot be saved stops the transaction: the network never sees it.
     core.setSendJournal(async () => {
       throw new Error("storage full");
     });
-    await expect(rpc.send("0x02c0", hash)).resolves.toBe(hash);
+    order.length = 0;
+    await expect(rpc.send("0x02c0", hash)).rejects.toThrow(/could not save a record.*Nothing was sent/);
+    expect(order).not.toContain("network");
   });
 });
