@@ -8,7 +8,7 @@ import { readDue, DUE_TWICE_MS } from "../src/core/priceAlert";
 import { ethActivityOf, loadEthHistory } from "../src/core/ethActivity";
 import { ACTIVITY_CSV_HEAD, activityCsv } from "../src/core/exportCsv";
 
-// Review of 5 December 2026 (the "360°" audit of 1.0.8): what it asked for, checked here. Keshi 1.0.8.
+// Security review of 5 December 2026: what it asked for, checked here. Keshi 1.0.8.
 const read = (p: string) => fs.readFileSync(new URL(p, import.meta.url), "utf8");
 const PHRASE = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 const mine: core.Secrets = { phrase: PHRASE };
