@@ -68,7 +68,7 @@ describe("Export of the whole history", () => {
     { txid: "cd".repeat(32), time: 0, confirmations: 0, net: 5_000_000_000n, fee: 0n, kind: "mined" },
   ];
   const eth: EthActivity[] = [
-    { hash: "0x" + "12".repeat(32), time: 1_700_000_100, kind: "swap", main: { asset: "wPRL", amount: -2_000_000_000_000_000_000n, decimals: 18 }, other: { asset: "ETH", amount: 1_500_000_000_000_000n, decimals: 18 } },
+    { hash: "0x" + "12".repeat(32), time: 1_700_000_100, kind: "swap", main: { asset: "WPEARL", amount: -2_000_000_000_000_000_000n, decimals: 18 }, other: { asset: "ETH", amount: 1_500_000_000_000_000n, decimals: 18 } },
     { hash: "0x" + "34".repeat(32), time: 1_600_000_000, kind: "received", main: { asset: "=HYPERLINK(1)", amount: 5n, decimals: 0 }, counterparty: "=cmd|x", flag: "airdrop" },
   ];
   it("writes amounts as plain numbers", () => {
@@ -82,9 +82,10 @@ describe("Export of the whole history", () => {
     const lines = activityCsv(pearl, eth).split("\n");
     expect(lines[0]).toBe(ACTIVITY_CSV_HEAD);
     expect(lines).toHaveLength(5);
-    expect(lines[1]).toBe(`pending,Pearl,block reward,PRL,50,,,,,${"cd".repeat(32)},`);
-    expect(lines[2]).toBe(`2023-11-14T22:15:00.000Z,Ethereum,swap,wPRL,-2,ETH,0.0015,,,0x${"12".repeat(32)},`);
-    expect(lines[3]).toBe(`2023-11-14T22:13:20.000Z,Pearl,sent,PRL,-1.5,,,0.00001,prl1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh,${TX},`);
+    // 1.0.8 added the two contract columns at the end; the eleven before them are as in 1.0.7.
+    expect(lines[1]).toBe(`pending,Pearl,block reward,PRL,50,,,,,${"cd".repeat(32)},,,`);
+    expect(lines[2]).toBe(`2023-11-14T22:15:00.000Z,Ethereum,swap,WPEARL,-2,ETH,0.0015,,,0x${"12".repeat(32)},,,`);
+    expect(lines[3]).toBe(`2023-11-14T22:13:20.000Z,Pearl,sent,PRL,-1.5,,,0.00001,prl1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh,${TX},,,`);
   });
   it("lets nothing through that a spreadsheet could run as a formula", () => {
     const csv = activityCsv(pearl, eth);
@@ -149,7 +150,7 @@ describe("Chinese", () => {
     expect(tr("Type ERASE to confirm")).toContain("ERASE");
   });
   it("knows which pieces of a sentence carry no words", () => {
-    for (const p of ["", " 12.5 ", "PRL", " wPRL", "0.5 ETH", "prl1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh", "1.0.7", "$2.50", "·"]) expect(wordless(p), p).toBe(true);
+    for (const p of ["", " 12.5 ", "PRL", " WPEARL", "0.5 ETH", "prl1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh", "1.0.7", "$2.50", "·"]) expect(wordless(p), p).toBe(true);
     for (const p of ["Keshi", " is on its way to ", "all my"]) expect(wordless(p), p).toBe(false);
   });
   it("has a Chinese text for every English text the screens really show", () => {
@@ -213,6 +214,6 @@ describe("Store title", () => {
     expect(manifest.name).toBe("Keshi Pearl (PRL) Wallet");
     expect(manifest.name.length).toBeLessThanOrEqual(75);
     expect(manifest.short_name).toBe("Keshi");
-    expect(manifest.version).toBe("1.0.7");
+    expect(manifest.version).toBe(JSON.parse(read("../package.json")).version);
   });
 });

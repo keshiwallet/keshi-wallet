@@ -108,7 +108,7 @@ export function wordless(piece: string): boolean {
   const t = piece.trim();
   if (!t) return true;
   // Tickers and other words in capitals ("PPLNS", "USDT", "PPS+ / SOLO") are names, not words to translate.
-  if (!/[A-Za-z]{3,}/.test(t.replace(/\b(wPRL|kWh|[A-Z][A-Z0-9]+)\b/g, ""))) return true;
+  if (!/[A-Za-z]{3,}/.test(t.replace(/\b(WPEARL|kWh|[A-Z][A-Z0-9]+)\b/g, ""))) return true;
   // One unbroken run with a digit in it: an address, a hash, "1.0.7".
   return !/\s/.test(t) && /\d/.test(t);
 }

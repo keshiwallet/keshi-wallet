@@ -92,6 +92,9 @@ export function TermsGate({ children }: { children: ReactNode }) {
               <li>
                 <b>Your call:</b> Keshi works exactly the same either way, and you can change your answer anytime in Settings &gt; Privacy.
               </li>
+              <li>
+                <b>Separate from this question:</b> to show your balances, Keshi reads your public addresses from public servers (the Pearl network's index, Ethereum nodes and the Blockscout explorer), which see your IP address. Your answer here does not change that. Settings &gt; Privacy says which server gets what, and can turn off the automatic Ethereum check.
+              </li>
             </ul>
           </div>
           {error && (

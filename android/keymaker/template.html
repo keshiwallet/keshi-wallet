@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src __HASHES__; style-src 'unsafe-inline'; img-src 'none'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'" />
+<title>Keshi · Android signing key maker</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #0b0d12; color: #ece9e2; font: 15px/1.5 system-ui, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 40px 22px 60px; }
+  h1 { font: 500 34px/1.1 Georgia, serif; margin: 0 0 6px; }
+  h1 em { font-style: italic; color: #b9c3d6; }
+  .kicker { color: #4ade80; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; margin: 0 0 14px; }
+  .card { background: #12151d; border: 1px solid #232838; border-radius: 16px; padding: 20px; margin: 18px 0; }
+  label { display: block; margin: 12px 0 4px; color: #b9c3d6; font-size: 13px; }
+  input[type=password], input[type=text] { width: 100%; box-sizing: border-box; padding: 11px 12px; border-radius: 10px; border: 1px solid #2b3245; background: #0b0d12; color: inherit; font: 15px ui-monospace, monospace; }
+  .check { display: flex; gap: 8px; align-items: flex-start; margin-top: 14px; color: #ece9e2; font-size: 14px; }
+  button, .btn { display: inline-block; margin-top: 14px; padding: 11px 18px; border-radius: 999px; border: 1px solid #2b3245; background: #1a1f2b; color: inherit; font: 600 14px system-ui; cursor: pointer; text-decoration: none; }
+  .primary { background: #ece9e2; color: #0b0d12; border-color: #ece9e2; }
+  code, textarea { font: 12.5px/1.45 ui-monospace, monospace; word-break: break-all; }
+  textarea { width: 100%; box-sizing: border-box; height: 90px; background: #0b0d12; color: #b9c3d6; border: 1px solid #2b3245; border-radius: 10px; padding: 10px; }
+  #status { margin-top: 14px; min-height: 1.5em; }
+  .good { color: #4ade80; } .bad { color: #f87171; } .warn { color: #fbbf24; }
+  ol { padding-left: 20px; } li { margin: 6px 0; }
+  small { color: #8a93a8; }
+</style>
+</head>
+<body>
+<main>
+  <p class="kicker">Keshi · Android</p>
+  <h1>Signing key<br /><em>maker.</em></h1>
+  <p>Creates the key that signs Keshi for Android, here in your browser. It works offline: this page cannot connect to anything, so the key and its password never leave this computer.</p>
+
+  <div class="card" id="form">
+    <label for="pw">Password for the key (at least 16 characters)</label>
+    <input id="pw" type="password" autocomplete="new-password" />
+    <label for="pw2">The same password again</label>
+    <input id="pw2" type="password" autocomplete="new-password" />
+    <button id="suggest" type="button">Suggest a strong password</button>
+    <label class="check"><input id="saved" type="checkbox" /> The password is saved in my password manager. Without it the key cannot be used, and nobody can recover it.</label>
+    <button id="make" class="primary" type="button">Create the key</button>
+  </div>
+  <p id="status"></p>
+
+  <div id="done" hidden>
+    <div class="card">
+      <b>1. Keep the file safe</b>
+      <p>The file <code>keshi-android-signing.p12</code> was downloaded. Keep it with a copy offline (a USB stick). Every future Keshi for Android must be signed with it.</p>
+      <a id="download" class="btn">Download it again</a>
+    </div>
+    <div class="card">
+      <b>2. Give it to GitHub</b>
+      <p>In the repository on GitHub: Settings, Secrets and variables, Actions, New repository secret.</p>
+      <ol>
+        <li>Name <code>ANDROID_KEY_P12</code>, value: the text below.</li>
+        <li>Name <code>ANDROID_KEY_PASSWORD</code>, value: your password.</li>
+      </ol>
+      <textarea id="b64" readonly></textarea>
+      <button type="button" data-copy="b64">Copy the text</button>
+    </div>
+    <div class="card">
+      <b>3. The certificate fingerprint</b>
+      <p>This identifies your key in public: it goes on the website and in the code. It is not secret.</p>
+      <p><code id="fp"></code></p>
+      <button type="button" data-copy="fp">Copy the fingerprint</button>
+    </div>
+    <p><small>Close this page when done.</small></p>
+  </div>
+</main>
+<script>__FORGE__</script>
+<script>__APP__</script>
+</body>
+</html>

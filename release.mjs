@@ -15,6 +15,12 @@ const fail = (why) => {
 // are what the code says, never what the environment says. Any KESHI_* variable stops the release (second review, November 2026).
 for (const k of Object.keys(process.env)) if (/^KESHI_/i.test(k)) fail(`${k} is set. A release takes no build option; unset it.`);
 
+// Files Keshi removed for good (RETIRED-FILES.txt) must not linger in the copy being released: a folder updated by
+// unzipping a new version over an old one keeps them, and their old tests then fail (review of 5 December 2026).
+const retired = readFileSync("RETIRED-FILES.txt", "utf8").split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#"));
+const lingering = retired.filter((f) => existsSync(f));
+if (lingering.length) fail(`these files were removed from Keshi and are still in this folder. Delete them, then run the release again:\n  ${lingering.join("\n  ")}`);
+
 const fees = JSON.parse(readFileSync("fees.config.json", "utf8"));
 const base = JSON.parse(readFileSync("static/manifest.base.json", "utf8"));
 const pkg = JSON.parse(readFileSync("package.json", "utf8"));

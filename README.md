@@ -15,7 +15,7 @@ Keshi is a self-custody wallet for Pearl, free on Chrome. No account, no sign-up
 - Keshi is independent. It is not made by Pearl Research Labs, and it is not related to keshi.io, an unrelated project with a similar name.
 - Nobody, not even us, can recover your recovery phrase. Nobody from Keshi will ever ask you for it.
 
-This repository holds the code of the Keshi browser extension, so you can read it and check it. Version in this repository: **1.0.7**. It is a release candidate: at the time of this commit the Chrome Web Store still carries 1.0.6.
+This repository holds the code of the Keshi browser extension, so you can read it and check it. Version in this repository: **1.0.8**. It is a release candidate: at the time of this commit the Chrome Web Store still carries 1.0.7.
 
 ## What it does
 
@@ -23,8 +23,7 @@ Send, receive, buy, swap, bridge, mint, and track your mining. One wallet, your 
 
 - Send and receive Pearl, speed up a pending payment, saved addresses
 - Buy and sell Pearl: BigONE, SafeTrade, Gate and Uniswap prices side by side for your amount, walking each order book (you trade on the exchange's own site)
-- Swap wPRL and ETH on Uniswap
-- Keshi swap (testnet, in testing): Pearl against USDT straight from the wallet, with nobody holding the funds (two vaults, one secret)
+- Swap WPEARL and ETH on Uniswap
 - Bridge Pearl to Ethereum and back with PearlBridge
 - Pearl-20 tokens and inscriptions: browse, mint, hold and send
 - Mining rewards tracking, and combining of small payouts
@@ -40,8 +39,7 @@ Send, receive, buy, swap, bridge, mint, and track your mining. One wallet, your 
 |---|---|
 | Send and receive Pearl | free |
 | Buy Pearl with USDT | 0.5% |
-| Swap wPRL / ETH | 0.3% |
-| Keshi swap (testnet) | included in the price |
+| Swap WPEARL / ETH | 0.3% |
 | Bridge Pearl to Ethereum | 0.1% (max 3 Pearl), free on the way back |
 | Combine small payouts | 0.1% (max 2 Pearl) |
 | Mint a Pearl-20 token | 0.05 Pearl |
@@ -101,9 +99,11 @@ Keshi keeps no account and no server that holds your wallet. It runs two small s
 | www.pearlscriptions.com | The Pearl-20 token index |
 | api.pearlbridge.xyz | Bridge Pearl to Ethereum and back |
 | ethereum-rpc.publicnode.com, eth.drpc.org, eth.blockscout.com | Ethereum balances, history, swaps and sends |
-| lifi.keshiwallet.com | Keshi's relay to LI.FI for quotes and progress when buying wPRL with USDT from another chain. It only forwards those two read-only requests and holds Keshi's LI.FI key (code in `relay/`) |
+| lifi.keshiwallet.com | Keshi's relay to LI.FI for quotes and progress when buying WPEARL with USDT from another chain. It only forwards those two read-only requests and holds Keshi's LI.FI key (code in `relay/`) |
 | arbitrum-one-rpc.publicnode.com, arbitrum.drpc.org, bsc-rpc.publicnode.com, bsc.drpc.org, polygon-bor-rpc.publicnode.com, polygon.drpc.org | Your USDT balance on Arbitrum, BNB Chain and Polygon, and the transaction that sends it |
 | www.bing.com, coindesk.com, cointelegraph.com, theblock.co, decrypt.co, cryptoslate.com, beincrypto.com | The news tab |
+
+Each of these servers sees your IP address, and the ones that show your wallet (the Pearl indexer, the Ethereum nodes and Blockscout) also see the addresses asked about. This is separate from counting: answering no to counting does not change it. Settings → Privacy → "Check Ethereum automatically" limits the Ethereum part to the screens that need it.
 
 Browser permissions: `storage` (your encrypted vault and settings stay on your device), `alarms` (the auto-lock timer and the incoming-payment check), `notifications` ("Pearl received").
 A small script runs on web pages so that Pearl sites can ask Keshi to connect or sign. It holds no keys. Connecting, signing and paying each open Keshi and wait for your click; a site you have connected can read back the address you gave it, until you disconnect it in Settings.
@@ -140,7 +140,9 @@ npm run check    # type check
 - `src/ui`: the screens.
 - `src/ext`: what belongs to the extension: storage, website connection, background task.
 - `test`: unit tests, including key-derivation vectors checked against the Go code that the Pearl Research Labs wallet runs.
-- `release.mjs`: builds the store packages and refuses anything that is not a clean production build (test settings, test fee address, localhost access, source maps).
+- `release.mjs`: builds the store packages and refuses anything that is not a clean production build (test settings, test fee address, localhost access, source maps, files Keshi removed for good).
+- Updating a copy of this code: replace the whole folder (keep `.git` if you use git) rather than unzipping a new version over an old one. Files removed from Keshi are listed in [`RETIRED-FILES.txt`](RETIRED-FILES.txt); `npm run release` and the tests stop while one of them is still there.
+- Pushing a tag `v<version>` makes GitHub build the Store package from that tag ([`.github/workflows/release.yml`](.github/workflows/release.yml)): type check, every test, the release checks and the file-by-file comparison, then the ZIP and its SHA-256 are attached to the release of that tag. That ZIP is the one to upload to the Store.
 
 To try it without risk, switch to the testnet in Settings.
 

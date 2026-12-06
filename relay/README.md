@@ -16,24 +16,16 @@ key and forwards to `li.quest`. It is read-only: quotes and statuses only.
 5. `npm run release` builds for the relay by default (`lifi.keshiwallet.com`); `KESHI_LIFI_DIRECT=1` builds a
    variant that talks to li.quest itself with a key from `lifi.key`.
 
-## NEAR Intents (since 1.0.7)
-
-The same worker also forwards Keshi's NEAR Intents requests (buying and selling Pearl) to
-`1click.chaindefuser.com`, under `/near`: `POST /near/v0/quote`, `GET /near/v0/status` and
-`POST /near/v0/deposit/submit`. Nothing else is reachable. A quote may carry one fee entry of 1% at most.
-
-1. Edit code → replace everything with the new `worker.js` → Deploy.
-2. Settings → Variables and Secrets → add `NEAR_API_KEY` (type **Secret**): the key from
-   partners.near-intents.org (type "Distribution Channel").
+## Testing a copy loaded by hand
 
 To test a copy of Keshi loaded by hand (chrome://extensions, "Load unpacked") before it is in the Store, add
 `EXTRA_ORIGINS` (text): `chrome-extension://` followed by the ID Chrome shows for that copy. Remove it after the test.
 
-Until `NEAR_API_KEY` is set, the `/near` paths answer "Not configured" and Buy / Sell Pearl in Keshi 1.0.7
-shows "NEAR Intents is not answering right now". Everything else in Keshi works as before.
+## No more NEAR Intents (1.0.8)
 
-Keshi's own fee on these swaps (`nearSwapPercent`, paid to `nearFeeAddress`) is set in `fees.config.json`
-and sent with each quote; the extension refuses an answer that names another fee or another recipient.
+Keshi 1.0.7 also reached NEAR Intents through this worker, under `/near`. Keshi no longer uses it, and since 1.0.8
+the worker no longer forwards it: deploy this `worker.js` again, then delete `NEAR_API_KEY`, `NEAR_FEE_ADDRESS` and
+`NEAR_REFERRAL` from Settings → Variables and Secrets if they are there.
 
 After the key is in Cloudflare, revoke the old key in portal.li.fi and create a new one for the worker only.
 

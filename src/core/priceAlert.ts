@@ -93,11 +93,22 @@ const reached = (r: unknown): r is Reached => {
 /** The last target reached, read back with nothing taken on trust. */
 export const readReached = (raw: unknown): Reached | null => (reached(raw) ? { side: raw.side, target: raw.target, price: raw.price, at: raw.at } : null);
 /** The notifications still to show, oldest first: at most four, none older than six hours. */
+/** The same target reached again within this time is the same event, seen twice (1.0.8). */
+export const DUE_TWICE_MS = 15 * 60_000;
+
 export function readDue(raw: unknown, now: number): Reached[] {
   if (!Array.isArray(raw)) return [];
+  // One notification per target reached (1.0.8): a browser that stopped Keshi's background between saving a reached
+  // price and taking the target off the watch list finds it reached again minutes later; it is still announced once.
+  const kept: Reached[] = [];
   return raw
     .filter(reached)
     .filter((r) => now - r.at < DUE_MAX_MS && r.at <= now + 60_000)
+    .filter((r) => {
+      if (kept.some((k) => k.side === r.side && k.target === r.target && Math.abs(k.at - r.at) < DUE_TWICE_MS)) return false;
+      kept.push(r);
+      return true;
+    })
     .map((r) => ({ side: r.side, target: r.target, price: r.price, at: r.at }))
     .slice(-4);
 }

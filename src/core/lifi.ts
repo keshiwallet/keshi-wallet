@@ -2,10 +2,10 @@ import { usdtBuyFee } from "./fees";
 import { remoteText } from "./network";
 
 /**
- * Buying wPRL with USDT held on another chain, in two steps the wallet can check
+ * Buying WPEARL with USDT held on another chain, in two steps the wallet can check
  * entirely. First LI.FI carries the USDT (or a little of it as ETH, for fees) from
  * Arbitrum, BNB Chain or Polygon to the same address on Ethereum, with nothing left
- * to run on arrival. Then Keshi itself swaps that USDT for wPRL on Uniswap.
+ * to run on arrival. Then Keshi itself swaps that USDT for WPEARL on Uniswap.
  *
  * A one-step route would end with an instruction run on Ethereum after the bridge
  * (the swap), whose real recipient is buried in data that differs for each bridge
@@ -126,6 +126,8 @@ export interface LifiStatus {
   receivedToken?: string;
   receivedChain?: bigint;
   receivingTx?: string;
+  /** The source-chain transaction LI.FI says this status is about (1.0.8): it must be the purchase Keshi asked about. */
+  sendingTx?: string;
   explorer?: string;
 }
 
@@ -437,6 +439,7 @@ export function parseStatus(j: any): LifiStatus {
     receivedToken: j?.receiving?.token?.address ? String(j.receiving.token.address) : undefined,
     receivedChain: j?.receiving?.chainId !== undefined ? big(j.receiving.chainId) : undefined,
     receivingTx: j?.receiving?.txHash ? String(j.receiving.txHash) : undefined,
+    sendingTx: j?.sending?.txHash ? String(j.sending.txHash) : undefined,
     explorer: /^https:\/\/scan\.li\.fi\/tx\/0x[0-9a-fA-F]{64}$/.test(String(j?.lifiExplorerLink ?? "")) ? String(j.lifiExplorerLink) : undefined,
   };
 }

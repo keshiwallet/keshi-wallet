@@ -2,8 +2,8 @@ import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import * as core from "../src/core";
 
-// 1.0.7: a wPRL sale on Uniswap can pay out USDT as well as ETH, the bridge shows both, and a finished
-// USDT purchase offers to bring the wPRL home as PRL.
+// 1.0.7: a WPEARL sale on Uniswap can pay out USDT as well as ETH, the bridge shows both, and a finished
+// USDT purchase offers to bring the WPEARL home as PRL.
 
 const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 const ME = "0x1111111111111111111111111111111111111111";
@@ -31,7 +31,7 @@ key[31] = 1;
 const route = (out: string, amountOut: bigint): core.Route =>
   ({ tokens: [core.WPRL_CONTRACT, core.WETH, ...(out === core.WETH ? [] : [out])], fees: out === core.WETH ? [10000] : [10000, 500], amountIn: 100_00000000n, amountOut }) as unknown as core.Route;
 
-describe("selling wPRL on Uniswap", () => {
+describe("selling WPEARL on Uniswap", () => {
   it("for USDT: the USDT is swept to the user, Keshi's fee taken, nothing unwrapped", async () => {
     const out = 220_000000n;
     const { rpc, sent } = fakeRpc(out);
@@ -59,7 +59,7 @@ describe("in the app", () => {
     expect(app).toContain("if (last !== UNI_OUT[uniOut].token.toLowerCase()) throw");
     expect(app).toContain('await store.swap(secrets, uniSell!, setStep, uniOut === "eth")');
   });
-  it("the bridge shows both payouts and offers both sales when the wPRL arrives", () => {
+  it("the bridge shows both payouts and offers both sales when the WPEARL arrives", () => {
     expect(app).toContain('<Row k="Or for USDT"');
     expect(app).toContain('venue: "uniswap", out: "usdt" })}>');
     expect(app).toContain('venue: "uniswap", out: "eth" })}>');

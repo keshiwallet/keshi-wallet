@@ -1,4 +1,4 @@
-// What moved on the wallet's Ethereum address: ETH in and out, wPRL from the
+// What moved on the wallet's Ethereum address: ETH in and out, WPEARL from the
 // bridge, swaps on Uniswap, WETH unwrapped. Read from Blockscout's public API
 // (no account, no key) and shown in Activity next to the Pearl payments.
 
@@ -11,11 +11,13 @@ const ZERO = "0x0000000000000000000000000000000000000000";
 export type EthKind = "received" | "sent" | "swap" | "bridge-in" | "bridge-out" | "unwrap" | "wrap" | "contract";
 
 export interface EthLeg {
-  /** ETH, wPRL, WETH, USDT, or the token's symbol. */
+  /** ETH, WPEARL, WETH, USDT, or the token's symbol. */
   asset: string;
   /** Signed: positive came in, negative went out. */
   amount: bigint;
   decimals: number;
+  /** The token's contract (lowercase), for every token: two tokens with the same name stay apart (1.0.8). None for ETH. */
+  contract?: string;
 }
 
 export interface EthActivity {
@@ -39,11 +41,20 @@ export const KNOWN_TOKENS = new Set([WPRL_CONTRACT, WETH, "0xdAC17F958D2ee523a22
 
 const lc = (s: unknown) => String(s ?? "").toLowerCase();
 const when = (t: unknown) => (t ? Math.floor(new Date(String(t)).getTime() / 1000) || 0 : 0);
-const symbolOf = (t: any) => {
-  const s = String(t?.token?.symbol ?? "TOKEN").slice(0, 12);
-  if (lc(t?.token?.address) === lc(WPRL_CONTRACT) || /^wprl$/i.test(s)) return "wPRL";
-  if (lc(t?.token?.address) === lc(WETH)) return "WETH";
-  return s;
+/** The names Keshi gives the contracts it knows. A name comes from the contract's address, never from what a token calls itself. */
+const NAMED: Record<string, string> = {
+  [WPRL_CONTRACT.toLowerCase()]: "WPEARL",
+  [WETH.toLowerCase()]: "WETH",
+  "0xdac17f958d2ee523a2206206994597c13d831ec7": "USDT",
+  "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48": "USDC",
+};
+/** Names another contract may not wear as they are: shown with a question mark, so it is never priced, badged or added up as the real asset. */
+const RESERVED = /^(eth|weth|prl|pearl|wprl|wpearl|usdt|usdc)$/i;
+export const symbolOf = (t: any): string => {
+  const known = NAMED[lc(t?.token?.address)];
+  if (known) return known;
+  const s = String(t?.token?.symbol ?? "TOKEN").trim().slice(0, 12) || "TOKEN";
+  return RESERVED.test(s) ? `${s}?` : s;
 };
 
 /**
@@ -60,7 +71,8 @@ export function ethActivityOf(address: string, txs: any[], transfers: any[], int
     return g;
   };
   const add = (g: { legs: EthLeg[] }, leg: EthLeg) => {
-    const same = g.legs.find((l) => l.asset === leg.asset);
+    // Grouped by contract, not by name (1.0.8): a look-alike is never added to the real token.
+    const same = g.legs.find((l) => l.asset === leg.asset && l.contract === leg.contract);
     if (same) same.amount += leg.amount;
     else g.legs.push(leg);
   };
@@ -86,12 +98,13 @@ export function ethActivityOf(address: string, txs: any[], transfers: any[], int
     const g = at(hash, when(t.timestamp));
     const decimals = Number(t?.total?.decimals ?? t?.token?.decimals ?? 18);
     const asset = symbolOf(t);
+    const contract = /^0x[0-9a-f]{40}$/.test(lc(t?.token?.address)) ? lc(t?.token?.address) : undefined;
     const from = lc(t?.from?.hash), to = lc(t?.to?.hash);
     if (to === me && from !== me) {
-      add(g, { asset, amount: value, decimals });
+      add(g, { asset, amount: value, decimals, contract });
       if (!KNOWN_TOKENS.has(lc(t?.token?.address))) g.unknownIn = true;
     }
-    if (from === me && to !== me) add(g, { asset, amount: -value, decimals });
+    if (from === me && to !== me) add(g, { asset, amount: -value, decimals, contract });
     if (lc(t?.token?.address) === wprl) {
       if (from === ZERO) g.counter = "bridge-in";
       if (to === ZERO) g.counter = "bridge-out";
@@ -115,10 +128,10 @@ export function ethActivityOf(address: string, txs: any[], transfers: any[], int
     let main: EthLeg | undefined, other: EthLeg | undefined;
     if (g.counter === "bridge-in") {
       kind = "bridge-in";
-      main = ins.find((l) => l.asset === "wPRL") ?? ins[0];
+      main = ins.find((l) => l.asset === "WPEARL") ?? ins[0];
     } else if (g.counter === "bridge-out") {
       kind = "bridge-out";
-      main = outs.find((l) => l.asset === "wPRL") ?? outs[0];
+      main = outs.find((l) => l.asset === "WPEARL") ?? outs[0];
     } else if ((g.to === router && legs.length) || (ins.length && outs.length)) {
       kind = "swap";
       main = outs[0] ?? ins[0];
@@ -154,9 +167,14 @@ type Fetch = typeof fetch;
 /** How long before the one retry of a request the explorer failed. */
 const RETRY_MS = 700;
 
-/** `more`: the list went on past the pages read. */
+/**
+ * `more`: the list went on past the pages read. Since 1.0.8 it also says when the list is not known to be whole:
+ * an answer whose shape is wrong, entries that cannot be read, or a later page that failed. What was read before
+ * is kept; only a first page that cannot be read at all fails the list.
+ */
 async function page(fetcher: Fetch, path: string, maxPages: number, more?: { more: boolean }): Promise<any[]> {
   const items: any[] = [];
+  const unsure = () => more && (more.more = true);
   let next: Record<string, unknown> | null = null;
   for (let i = 0; i < maxPages; i++) {
     // Null values are left out: the explorer refuses a field it does not expect, and "null" as text is one.
@@ -164,20 +182,41 @@ async function page(fetcher: Fetch, path: string, maxPages: number, more?: { mor
     // No "?" or "&" left hanging at the end of the address when there is nothing to add.
     const url: string = `${BLOCKSCOUT}${path}${q ? (path.includes("?") ? "&" : "?") + q : ""}`;
     const ask = (): Promise<Response> => fetcher(url, { headers: { accept: "application/json" }, cache: "no-store" });
-    // The public explorer sometimes answers with a server error for a moment: one more try before giving up (1.0.7).
-    let res: Response | null = await ask().catch(() => null);
-    if (!res || res.status >= 500) {
-      await new Promise((r) => setTimeout(r, RETRY_MS));
-      res = await ask();
+    let j: any;
+    try {
+      // The public explorer sometimes answers with a server error for a moment: one more try before giving up (1.0.7).
+      let res: Response | null = await ask().catch(() => null);
+      if (!res || res.status >= 500) {
+        await new Promise((r) => setTimeout(r, RETRY_MS));
+        res = await ask();
+      }
+      if (res.status === 404 && i === 0) return items; // an address Blockscout has never seen: nothing happened there yet
+      if (!res.ok) throw new Error(`Ethereum history unavailable (${res.status})`);
+      j = await res.json();
+    } catch (e) {
+      // A later page that fails leaves what was read, said to be incomplete; a first page that fails fails the list.
+      if (i === 0) throw e;
+      unsure();
+      break;
     }
-    if (res.status === 404) return items; // an address Blockscout has never seen: nothing happened there yet
-    if (!res.ok) throw new Error(`Ethereum history unavailable (${res.status})`);
-    const j = await res.json();
-    items.push(...(Array.isArray(j.items) ? j.items : []));
-    next = j.next_page_params && typeof j.next_page_params === "object" ? j.next_page_params : null;
+    // A list must be a list: anything else is not "nothing happened", it is an answer Keshi cannot vouch for.
+    if (!j || typeof j !== "object" || !Array.isArray(j.items)) {
+      if (i === 0) throw new Error("Ethereum history unreadable");
+      unsure();
+      break;
+    }
+    const good = j.items.filter((x: unknown) => x && typeof x === "object");
+    if (good.length !== j.items.length) unsure();
+    items.push(...good);
+    const np = j.next_page_params;
+    if (np !== null && np !== undefined && (typeof np !== "object" || Array.isArray(np))) {
+      unsure();
+      break;
+    }
+    next = np ?? null;
     if (!next) break;
     // The last page allowed was read and the server still names a next one: older entries were left out.
-    if (i === maxPages - 1 && more) more.more = true;
+    if (i === maxPages - 1) unsure();
   }
   return items;
 }
@@ -187,18 +226,29 @@ export async function loadEthActivity(address: string, fetcher: Fetch = (...a) =
   return (await loadEthHistory(address, fetcher, maxPages)).items;
 }
 
-/** The same, and whether it is all of it (1.0.7): `partial` when one of the lists went on past the pages read. */
+/**
+ * The same, and whether it is all of it (1.0.7): `partial` when one of the lists went on past the pages read, or
+ * (1.0.8) could not be read whole. `skipped`: one list could not be read at all; the others are still shown. Only
+ * when neither the transactions nor the token transfers can be read is there no history.
+ */
 export async function loadEthHistory(address: string, fetcher: Fetch = (...a) => fetch(...a), maxPages = 4): Promise<{ items: EthActivity[]; partial: boolean; skipped: boolean }> {
   const cut = { more: false };
-  // The third list (ETH paid out by contracts, such as the ETH of a swap) is the one the explorer fails most. Without
-  // it the rest is still shown, and said to be incomplete, instead of no Ethereum history at all (1.0.7).
-  let skipped = false;
+  let skipped = 0;
+  let first: unknown;
+  const lost = <T,>(p: Promise<T[]>): Promise<T[] | null> =>
+    p.catch((e) => {
+      skipped++;
+      first ??= e;
+      return null;
+    });
   const [txs, transfers, internals] = await Promise.all([
-    page(fetcher, `/addresses/${address}/transactions`, maxPages, cut),
-    page(fetcher, `/addresses/${address}/token-transfers?type=ERC-20`, maxPages, cut),
-    page(fetcher, `/addresses/${address}/internal-transactions`, maxPages, cut).catch(() => ((skipped = true), [] as any[])),
+    lost(page(fetcher, `/addresses/${address}/transactions`, maxPages, cut)),
+    lost(page(fetcher, `/addresses/${address}/token-transfers?type=ERC-20`, maxPages, cut)),
+    // The third list (ETH paid out by contracts, such as the ETH of a swap) is the one the explorer fails most (1.0.7).
+    lost(page(fetcher, `/addresses/${address}/internal-transactions`, maxPages, cut)),
   ]);
-  return { items: ethActivityOf(address, txs, transfers, internals), partial: cut.more || skipped, skipped };
+  if (txs === null && transfers === null) throw first instanceof Error ? first : new Error("Ethereum history unavailable");
+  return { items: ethActivityOf(address, txs ?? [], transfers ?? [], internals ?? []), partial: cut.more || skipped > 0, skipped: skipped > 0 };
 }
 
 export const ETH_KIND_LABEL: Record<EthKind, string> = {

@@ -3,23 +3,23 @@ import { bytesToHex } from "@noble/hashes/utils.js";
 import { remoteText } from "./network";
 import { readJsonCapped } from "./pools";
 
-// PearlBridge: moves PRL to Ethereum as wPRL (an ERC-20 token) and back.
+// PearlBridge: moves PRL to Ethereum as WPEARL (an ERC-20 token) and back.
 // Keshi only uses its public, read-only API (api.pearlbridge.xyz/v1). The
 // bridge is run by PearlBridge, not by Keshi: PRL sent to a deposit address
-// is locked by them and wPRL is issued to the Ethereum address it belongs to.
+// is locked by them and WPEARL is issued to the Ethereum address it belongs to.
 
 const BASE = "https://api.pearlbridge.xyz/v1";
 export const BRIDGE_SITE = "https://pearlbridge.xyz/";
 
-/** wPRL token contract on Ethereum. A different answer from the API means something is wrong. */
+/** WPEARL token contract on Ethereum. A different answer from the API means something is wrong. */
 export const WPRL_CONTRACT = "0x07696DcaB55E62cfef953666b29Fe1970518cB00";
-/** The bridge contract that takes wPRL back. */
+/** The bridge contract that takes WPEARL back. */
 export const BRIDGE_CONTROLLER = "0xA6571B73489d4eBFA269a107208665dF7C80Aef5";
 
 export interface BridgeQuote {
   amount: bigint;
   fee: bigint;
-  net: bigint; // wPRL received, in grains (wPRL has 8 decimals like PRL)
+  net: bigint; // WPEARL received, in grains (WPEARL has 8 decimals like PRL)
   slow: boolean; // large amounts wait before release
   delaySeconds: number;
   confirmations: number;
@@ -29,7 +29,7 @@ export interface BridgeQuote {
 
 export interface CrossingStatus {
   /**
-   * pending: waiting for confirmations or issuing; done: wPRL issued; refunded; failed; review: held by the bridge
+   * pending: waiting for confirmations or issuing; done: WPEARL issued; refunded; failed; review: held by the bridge
    * (its documented "under_review"); unknown: a state Keshi does not know. Neither review nor unknown is an end:
    * a crossing in one of them is asked about again.
    */
@@ -94,8 +94,10 @@ export class Bridge {
   async quote(amount: bigint): Promise<BridgeQuote> {
     const [q, s] = await Promise.all([this.get(`/quote/mint?amountGrains=${amount}`), this.get("/status")]);
     if (q.error) throw new Error(remoteText("PearlBridge", q.error));
-    if (String(s.contracts?.wprl).toLowerCase() !== WPRL_CONTRACT.toLowerCase())
-      throw new Error("The bridge reports an unexpected wPRL contract. Nothing was sent.");
+    // PearlBridge renamed its token WPEARL in December 2026 and names the same contract under both keys. Either
+    // key is read; the address must be the one Keshi knows, or nothing is sent.
+    if (String(s.contracts?.wpearl ?? s.contracts?.wprl).toLowerCase() !== WPRL_CONTRACT.toLowerCase())
+      throw new Error("The bridge reports an unexpected WPEARL contract. Nothing was sent.");
     return {
       amount: grains(q.amountGrains),
       fee: grains(q.feeGrains),
@@ -108,7 +110,7 @@ export class Bridge {
     };
   }
 
-  /** The PRL address to pay so that wPRL is issued to `eth`. */
+  /** The PRL address to pay so that WPEARL is issued to `eth`. */
   async depositAddress(eth: string): Promise<string> {
     if (!isEthAddress(eth)) throw new Error("That is not a valid Ethereum address");
     const j = await this.get(`/deposit-address?ethAddress=${eth}`);
@@ -118,7 +120,7 @@ export class Bridge {
     return j.pearlAddress;
   }
 
-  /** Quote for sending wPRL back to PRL. Checks that the bridge names the contracts Keshi expects. */
+  /** Quote for sending WPEARL back to PRL. Checks that the bridge names the contracts Keshi expects. */
   async quoteBack(amount: bigint, pearlAddress: string): Promise<{ amount: bigint; fee: bigint; net: bigint; paused: boolean; withinDailyCap: boolean }> {
     const q = await this.get(`/quote/burn?amountGrains=${amount}&pearlAddress=${encodeURIComponent(pearlAddress)}`);
     if (q.error) throw new Error(remoteText("PearlBridge", q.error));
@@ -162,7 +164,7 @@ export class Bridge {
 
 /**
  * Refuse an amount the bridge contract would not process. A PRL deposit below
- * its minimum is not turned into wPRL, so it must be caught before sending.
+ * its minimum is not turned into WPEARL, so it must be caught before sending.
  * Checked on what arrives after the bridge fee, to stay on the safe side.
  */
 export function checkBridgeBounds(amount: bigint, net: bigint, bounds: { min: bigint; max: bigint }, format: (v: bigint) => string): void {
@@ -197,7 +199,7 @@ export function bridgeFeeAdvice(amount: bigint, fee: bigint): FeeAdvice | null {
 }
 
 export interface CrossingProgress {
-  /** confirming: Pearl confirmations still counting; delay: the bridge's safety delay; issuing: the bridge is issuing the wPRL. */
+  /** confirming: Pearl confirmations still counting; delay: the bridge's safety delay; issuing: the bridge is issuing the WPEARL. */
   stage: "confirming" | "delay" | "issuing";
   confirmations: number;
   need: number;
@@ -280,7 +282,8 @@ export function watchAfter(fresh: BridgeWatch[], ended: BridgeWatch[], held: Bri
 
 /** The notification for a crossing that left "on its way". No amount: none is kept for the alert. */
 export function arrivalText(back: boolean, phase: CrossingStatus["phase"]): { title: string; message: string } | null {
-  if (phase === "done") return back ? { title: "Your PRL arrived", message: "PearlBridge released your PRL on Pearl. Open Keshi to see it." } : { title: "Your wPRL arrived", message: "PearlBridge issued your wPRL on Ethereum. Open Keshi to see it." };
+  // The bridge's word (1.0.8 says so): Keshi checks the arrival on the chain itself when Bridge is opened.
+  if (phase === "done") return back ? { title: "Your PRL arrived", message: "PearlBridge reports your PRL released on Pearl. Open Keshi, Bridge, to see it checked on Pearl." } : { title: "Your WPEARL arrived", message: "PearlBridge reports your WPEARL issued on Ethereum. Open Keshi, Bridge, to see it checked on Ethereum." };
   if (phase === "refunded") return { title: "Bridge: your PRL was sent back", message: "PearlBridge refunded a crossing. Open Keshi, Bridge, for the details." };
   if (phase === "failed") return { title: "Bridge: a crossing did not go through", message: "Open Keshi, Bridge, for the details." };
   if (phase === "review") return { title: "Bridge: a crossing is held for review", message: "PearlBridge is holding a crossing for review. Keshi keeps watching it. Open Keshi, Bridge, for the details." };

@@ -7,6 +7,9 @@ import { App } from "./app";
 import { TermsGate } from "./terms";
 import { getSettings } from "../ext/platform";
 import { agreeWithSetting, startLanguage } from "./i18n";
+import { markFrame } from "./frame";
+
+markFrame();
 
 // The language (1.0.7) is settled before the first screen is drawn; in English nothing is installed.
 startLanguage();

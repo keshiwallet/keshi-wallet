@@ -1,12 +1,31 @@
 # Changelog
 
+## 1.0.8 - December 2026
+
+Safer when the network's answer is lost, arrivals checked on the chain itself, each fee on its own line, and a cleaner release (review of 5 December 2026). Replaces the 1.0.8 test packages made before 5 December 2026, which were never published. Same keys, same addresses, same fees.
+
+- Pearl payments are written down before they leave. A later payment first asks the network about an earlier one whose answer was lost; one spending the same coins is never held up.
+- Ethereum: every operation first checks the transactions recorded from that address on that chain. Waiting, unknown (no server answered) or too early to tell: nothing new is sent. "Did not go out" only after ten minutes, with the transaction's number checked.
+- A refusal Keshi could not check is no longer taken as final. Records are written one window at a time.
+- Ethereum send: prepared again when signed (fresh number, fees and balances); refused if the fee would pass the reviewed ceiling or the balance no longer covers it.
+- Bridge: the arrival is checked on the destination chain and shown apart from PearlBridge's word, with finality. One transaction proves one crossing. The deposit address comparison is recorded per pair of addresses.
+- Buy with USDT: an arrival must belong to its own purchase. "Checked on Ethereum" or "As LI.FI reports it" is said on each line; an unmatched one is swapped only as a separate swap of USDT already held.
+- Bridge, swap and bridge back: each fee on its own line. Fees unchanged.
+- Ethereum history: an answer that cannot be read whole makes it "incomplete", and what was read is kept. Tokens are grouped by contract; the CSV gets two contract columns at the end.
+- Screens: in a tab or a window Keshi follows the window's width; Chinese fonts named; USDT without ETH and PRL still confirming are said as they are; counting and the public lookups are explained as two things.
+- WPEARL: PearlBridge renamed its token from wPRL. Same contract; Keshi shows the new name everywhere and reads the bridge's new key or its former one.
+- Activity: a token is given a known name (WPEARL, WETH, USDT, USDC) by its contract only. A look-alike is shown with a question mark and is no longer priced, badged or added up as the real asset.
+- Android: the 1.0.8 screens in the Android app (`android/README.md`). The Chrome package does not change.
+- Home: an empty wallet's "Your wallet is ready" card no longer shows its own "Receive PRL" and "Buy PRL" buttons, which repeated the row of four above it (Send, Receive, Buy, Sell).
+- Swap: a wallet with no PRL and nothing on Ethereum is offered "Receive PRL first" in place of a bridge it could not use.
+- Activity, Export CSV: the chain filter no longer covers the bottom of "Download the file" on a long history.
+
 ## 1.0.7 - November 2026
 
 Keshi in Chinese, a Pearl price alert, the history as a file, Gate in the price comparison, and the corrections asked by the November 29 review. Same keys, same addresses, same fees. This is the version that follows 1.0.6 on the Store. Earlier test packages also carried the number 1.0.7: only the package named below, with the hash below, is this release.
 
 Removed since the test packages
 - Keshi swap (Pearl against USDT, testnet only) is taken out of the wallet. It will be tested in a separate testnet build, and comes back only once its recovery, finality and secret handling are reviewed. With it go its two hosts (swap.keshiwallet.com and the Robinhood Chain testnet server), and the one case where the background signed something: the background signs nothing again.
-- Buying and selling through NEAR Intents, which was switched off, is taken out too, with its fee settings.
 - On the testnet, Buy and Sell say again that practice coins cannot be traded.
 
 Written down before it is sent
@@ -110,35 +129,6 @@ Swap
 Send
 - Max shows the amount instead of the word "Everything": what you can send once the network fee at the chosen speed is taken out, worked out the way the payment itself will be, with the fee named underneath. The review screen shows the same figure. On the ETH and wPRL send screens, Max shows what you hold. Nothing changes in how a payment is built or sent.
 
-Changes made after an external audit of the release candidate (16 November 2026)
-- The sale offered when a crossing arrives is tied to that crossing: it appears only once Ethereum itself shows the wPRL issued to your address by the transaction PearlBridge names, and for no more than that amount, the quote's net amount, or what you hold. wPRL you already held is never offered as "arrived".
-- A crossing held for review is announced once and stays watched, so that its later arrival is announced too. A state Keshi does not know is shown as "State not recognized", not as a hold, and is asked about again. On the Bridge screen such crossings keep being read.
-- An answer from PearlBridge is limited to 64 kB counted in bytes while it is read, before anything is decoded, and to fifteen seconds, on the Bridge screen as in the background. One round of questions runs at a time.
-- A quote whose confirmation count or delay is not a plain number within bounds is refused instead of shown.
-- The bridge is asked once more at the moment a crossing is paid: paused, over today's limit, other figures or another deposit address than at the check, and nothing is sent. Nothing goes on either if the amount or the address was changed while the bridge was being asked.
-- Payment alert: an empty or broken answer of the indexer that still says "OK" is no longer read as zero (the next good answer was then announced as a payment). What is remembered is saved before a notification is shown, for the payment alert as for the bridge alert.
-- Explore: when the first reading of the exchanges fails or comes back empty, the exchanges already there are no longer announced as new on the next reading.
-- "Hide amounts" now also hides the amounts of past crossings and the holdings line on the Bridge screen, and Settings says what it covers. Settings also says that opening Swap, Bridge, Buy with USDT or Receive ETH turns "Check Ethereum automatically" back on.
-- The switches for direction (Swap, Bridge) and speed (Send) announce which option is chosen to screen readers, and each crossing's progress bar is named.
-- Wording: PearlHash's 0% is its auto-exchange service fee, separate from the pool's mining fee, and no payout time is promised. The arrival alert is described as best effort, and its transaction number as public.
-
-Second round of changes after the same audit
-- Buy with USDT: a route that first swaps your USDT on the starting chain is no longer signed, because what such a swap hands to its exchange cannot be read. Only a route that bridges the USDT itself is accepted; when LI.FI offers no such route, the purchase is refused with a message, and another amount or chain can be tried.
-- Buy with USDT, second step: the step now checks for itself that the purchase is recorded as arrived. When LI.FI reports it as done but its arrival cannot be matched to a transfer on Ethereum, the swap needs an explicit tick, and says that it may be USDT you already held.
-- One Ethereum operation at a time: while a swap, a purchase, a return through the bridge, a send or a conversion is being signed and sent, another one from the same wallet is refused, in this window and in any other Keshi window, so that two transactions are never prepared with the same number.
-- A lasting record: every transaction Keshi signs from your Ethereum address, permissions included, is written down (encrypted) with its purpose and number before it is sent. Settings lists them, with what the chain says of each; one that is "not confirmed yet" may still go through.
-- First crossing to an Ethereum address: the deposit address is shown in full and the payment waits until you tick that you compared it with the one pearlbridge.xyz shows. From the second crossing on, Keshi keeps to the recorded address.
-- Keyboard: in the groups of options (period in Mining, where to trade, how to pay), the arrow keys, Home and End move between options, and Tab leaves the group.
-- A thin scrollbar shows on screens that scroll.
-- Mining: the estimate of what a pool would pay says that, when a pool has two payout schemes, the lower fee is the one used.
-
-Known limits, stated by that audit and still true in this version
-- Buy with USDT: Keshi reads who receives, on which chain, how much at least and which token is taken, and refuses routes that swap first. The arguments that are particular to each bridge inside LI.FI's contract are still not decoded. This is a gap in what is checked before signing, not a known way to lose funds.
-- A permission that was given stays if the step after it fails; the screen says so, and the record in Settings shows it. Keshi does not take it back for you.
-- The record and the one-at-a-time rule do not replace what the chain says: after a lost connection, a transaction is shown as "not confirmed yet" until a node knows it.
-- PearlBridge's deposit address can only be compared with PearlBridge's own site: both come from the same service. The comparison catches an answer altered on its way to Keshi, not a fault at PearlBridge itself.
-- The popup keeps its fixed width of 380 pixels; narrower hosts were not tested.
-- No independent company has audited Keshi. The reviews so far are source reviews; none exercised funded transactions.
 
 ## 1.0.5 - 6 November 2026
 
@@ -204,12 +194,6 @@ Bridge
 - A bridge deposit pays exactly the amount the bridge checked: the amount can no longer be changed (or set to Max) on the payment screen.
 - The bridge's limits must be read before a deposit; an empty answer is no longer taken as "no limit".
 
-After an outside audit (October 2026)
-- Speed up: a payment sent by an older Keshi, without the record of the coins it spent, is no longer sped up; the network's copy alone is never enough to rebuild a payment.
-- Buy with USDT: a quote is signed only if the chain, the amount and the address on screen are still the ones it was asked for; an answer that arrives after the form changed is dropped. LI.FI's permission address must be present and be LI.FI's contract, the quote must name this wallet as the sender, and a negative or unreadable fee is refused.
-- Buy with USDT: the purchase is written in the list before it is sent, so it is followed even if the network's answer is lost. A purchase LI.FI reports as finished in a way Keshi does not recognise is shown as "check what arrived", never as "arrived".
-- Ethereum: the gas limit never goes above the wallet's ceiling, margin included.
-- Release: the store package is built only after the type check and every test pass.
 
 Last checks before release
 - The password strength meter and the wallet list look exactly as in 1.0.3 again: two Mining styles had taken their names.

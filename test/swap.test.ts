@@ -123,7 +123,7 @@ describe("buying PRL with ETH", () => {
       const h = hex(data);
       asked.push(h);
       expect(h.slice(0, 8)).toBe(hex(c.routeData.quoteOut(reversed, 1n)).slice(0, 8));
-      // Every quote starts with wPRL (the token bought) and ends with WETH (the token paid).
+      // Every quote starts with WPEARL (the token bought) and ends with WETH (the token paid).
       const path = h.slice(8 + 64 * 3);
       expect(path.startsWith(c.WPRL_CONTRACT.slice(2).toLowerCase())).toBe(true);
       if (h.includes(c.USDT.slice(2).toLowerCase())) return "0x" + (h.includes("000bb8" + c.USDT.slice(2).toLowerCase() + "0001f4") ? 40n : 45n).toString(16).padStart(64, "0");
@@ -137,7 +137,7 @@ describe("buying PRL with ETH", () => {
     expect(c.ethBuyMax({ ...q, eth: 1_000_000n })).toBe(1_010_000n);
   });
 
-  it("sends the ETH with the swap, takes the commission in wPRL and asks for the change back, in one transaction", async () => {
+  it("sends the ETH with the swap, takes the commission in WPEARL and asks for the change back, in one transaction", async () => {
     const q = { tokens: [c.WETH, c.USDT, c.WPRL_CONTRACT], fees: [500, 3000], wprl: 100_00000000n, eth: 42_000_000_000_000_000n };
     const sent: { to: string; data: Uint8Array; value: bigint }[] = [];
     const rpc = {

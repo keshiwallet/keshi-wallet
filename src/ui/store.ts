@@ -1,9 +1,25 @@
 import * as core from "../core";
-import { hexToBytes } from "@noble/hashes/utils.js";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { isExtension, local, session, getSettings, setDataKey, newDataKey, label, syncMinerAlert, type MinerWatch, type Settings, type Site } from "../ext/platform";
 import { noteWallet } from "../ext/stats";
 
 // Everything the screens need from the wallet engine, in one place.
+
+type Locks = { request: <T>(name: string, ...rest: unknown[]) => Promise<T> };
+const webLocks = (): Locks | undefined => (globalThis as { navigator?: { locks?: Locks } }).navigator?.locks;
+const queues = new Map<string, Promise<unknown>>();
+/**
+ * Runs `run` alone for one stored list (1.0.8): a record read, changed and written back is never overwritten by
+ * another Keshi window (or the background) doing the same at that moment. The browser's own lock is shared by every
+ * Keshi window; without it, one queue per page does the same within the page.
+ */
+export function exclusive<T>(name: string, run: () => Promise<T>): Promise<T> {
+  const locks = webLocks();
+  if (locks?.request) return locks.request<T>(`keshi-store-${name}`, () => run());
+  const next = (queues.get(name) ?? Promise.resolve()).then(run, run);
+  queues.set(name, next.catch(() => {}));
+  return next;
+}
 
 export interface Unlocked {
   secrets: core.Secrets;
@@ -318,18 +334,31 @@ export async function findOldQuantumAddress(secrets: core.Secrets, net: core.Net
 /**
  * `before` (1.0.7) is called with the transaction's ID once it is signed and before the network sees it: what must be
  * written down for this payment to be found again (a bridge crossing) is written there. If it fails, nothing is sent.
+ *
+ * Since 1.0.8 every payment is itself written down before it leaves, marked as not confirmed until the network
+ * names it back. A later payment that does not spend any of the same coins is refused while an earlier one is in
+ * that state and the network cannot say what became of it (`openPearlPayment`): an answer lost on the way back
+ * never leads to paying twice. A payment that spends the same coins cannot be paid twice, so it is never held up.
  */
 export async function pay(secrets: core.Secrets, net: core.Network, snap: core.Snapshot, p: core.Plan, before?: (txid: string) => Promise<void>): Promise<string> {
   const account = core.accountOf(secrets, net);
+  const open = await openPearlPayment(net, p);
+  if (open) throw new Error(pearlWaitText(open));
   const { hex, txid } = core.sign(p, snap, account, net);
-  if (before) {
-    try {
-      await before(txid);
-    } catch {
-      throw new Error("Keshi could not save a record of this payment on this device, so it was not sent. Free some space in your browser or restart it, then try again. Nothing was sent.");
-    }
+  try {
+    await rememberSent(net, txid, p, true);
+    if (before) await before(txid);
+  } catch {
+    throw new Error("Keshi could not save a record of this payment on this device, so it was not sent. Free some space in your browser or restart it, then try again. Nothing was sent.");
   }
-  const answered = await new core.Indexer(net).broadcast(hex);
+  let answered: string;
+  try {
+    answered = await new core.Indexer(net).broadcast(hex);
+  } catch (e) {
+    // A clear refusal: nothing left, so the record goes. Any other failure keeps it, marked as not confirmed.
+    if (e instanceof core.Rejected) await forgetSent(net, txid).catch(() => {});
+    throw e;
+  }
   // The transaction ID is worked out here; a server naming another one did not send this payment.
   if (answered.toLowerCase() !== txid) throw new Error("The network answered with a different transaction. Check Activity before sending again.");
   await rememberSent(net, txid, p).catch(() => {});
@@ -347,22 +376,90 @@ export interface SentRecord {
   inputs?: string[];
   change?: string;
   changeAddress?: string;
+  /** When it was signed (1.0.8). */
+  at?: number;
+  /** Written down before it left (1.0.8) and not yet named back by the network: it may or may not have gone out. */
+  unsure?: boolean;
 }
 
-async function rememberSent(net: core.Network, txid: string, p: core.Plan): Promise<void> {
+/** How long a payment the network does not know is still treated as possibly on its way. Pearl relays a payment in seconds. */
+export const PEARL_SETTLE_MS = 5 * 60_000;
+
+async function rememberSent(net: core.Network, txid: string, p: core.Plan, unsure = false): Promise<void> {
   const key = "sent:" + net.id;
-  const list = (await local.get<SentRecord[]>(key)) ?? [];
-  const rec: SentRecord = {
-    txid,
-    to: p.to,
-    amount: p.amount.toString(),
-    serviceAddress: p.serviceAddress,
-    serviceFee: p.serviceFee.toString(),
-    inputs: p.inputs.map((u) => `${u.txid}:${u.vout}=${u.value}`),
-    change: p.change.toString(),
-    changeAddress: p.changeAddress,
-  };
-  await local.set(key, [rec, ...list.filter((r) => r.txid !== txid)].slice(0, 100));
+  await exclusive(key, async () => {
+    const list = (await local.get<SentRecord[]>(key)) ?? [];
+    const was = list.find((r) => r.txid === txid);
+    const rec: SentRecord = {
+      txid,
+      to: p.to,
+      amount: p.amount.toString(),
+      serviceAddress: p.serviceAddress,
+      serviceFee: p.serviceFee.toString(),
+      inputs: p.inputs.map((u) => `${u.txid}:${u.vout}=${u.value}`),
+      change: p.change.toString(),
+      changeAddress: p.changeAddress,
+      at: was?.at ?? Date.now(),
+      ...(unsure ? { unsure: true } : {}),
+    };
+    await local.set(key, [rec, ...list.filter((r) => r.txid !== txid)].slice(0, 100));
+  });
+}
+
+async function forgetSent(net: core.Network, txid: string): Promise<void> {
+  const key = "sent:" + net.id;
+  await exclusive(key, async () => {
+    const list = (await local.get<SentRecord[]>(key)) ?? [];
+    await local.set(key, list.filter((r) => r.txid !== txid));
+  });
+}
+
+async function markSent(net: core.Network, txid: string): Promise<void> {
+  const key = "sent:" + net.id;
+  await exclusive(key, async () => {
+    const list = (await local.get<SentRecord[]>(key)) ?? [];
+    await local.set(key, list.map((r) => (r.txid === txid ? { ...r, unsure: undefined } : r)));
+  });
+}
+
+/** An earlier Pearl payment whose fate is not settled, and why it holds up a new one. */
+export interface PearlWait {
+  record: SentRecord;
+  /** went: the network has it after all (said once, then the record counts as sent); unknown: the network cannot be asked; young: too early to tell. */
+  why: "went" | "unknown" | "young";
+}
+
+/**
+ * The earlier payment, written down and never confirmed, that a new payment must wait for (1.0.8), or null. Asked of
+ * the network: one it has is marked as sent (and reported once, since the user was told it may not have gone out);
+ * one it does not have after a few minutes did not go out, and its record goes. A new payment that spends one of
+ * the same coins is never held up: the two cannot both be paid.
+ */
+export async function openPearlPayment(net: core.Network, next?: { inputs: { txid: string; vout: number }[] }): Promise<PearlWait | null> {
+  const list = ((await local.get<SentRecord[]>("sent:" + net.id)) ?? []).filter((r) => r.unsure && typeof r.at === "number" && Date.now() - r.at < 7 * 86400_000);
+  if (!list.length) return null;
+  const spends = new Set((next?.inputs ?? []).map((u) => `${u.txid}:${u.vout}`));
+  const idx = new core.Indexer(net);
+  for (const r of list) {
+    if ((r.inputs ?? []).some((i) => spends.has(i.split("=")[0]!))) continue;
+    try {
+      await idx.tx(r.txid);
+      await markSent(net, r.txid);
+      return { record: r, why: "went" };
+    } catch (e) {
+      if (!(e instanceof Error && /not found/i.test(e.message))) return { record: r, why: "unknown" };
+    }
+    if (Date.now() - r.at! < PEARL_SETTLE_MS) return { record: r, why: "young" };
+    await forgetSent(net, r.txid);
+  }
+  return null;
+}
+
+export function pearlWaitText(w: PearlWait): string {
+  const what = `${core.formatPrl(BigInt(w.record.amount))} PRL to ${w.record.to.slice(0, 10)}…`;
+  if (w.why === "went") return `Your earlier payment of ${what}, whose answer was lost, did go out: it is in Activity. Check it before paying again; tap again to send this new payment anyway.`;
+  if (w.why === "unknown") return `Keshi cannot reach the Pearl network to check your earlier payment of ${what}, which may have gone out. Nothing was sent; try again in a moment.`;
+  return `Keshi cannot tell yet whether your earlier payment of ${what} went out. Wait a few minutes, check Activity, then try again. Nothing was sent.`;
 }
 
 export async function sentRecord(net: core.Network, txid: string): Promise<SentRecord | undefined> {
@@ -699,29 +796,46 @@ export async function quoteInscriptionSend(net: core.Network, snap: core.Snapsho
 
 /* -------------------------------------------------------------- Ethereum sends */
 
-/** Sign and send a prepared Ethereum transfer. Returns its hash at once; it confirms within a minute or two. */
+/** Said when the fee ceiling a send was reviewed with no longer covers today's Ethereum fee. */
+export const FEE_ROSE = "Ethereum's fee went up since you reviewed this send. Nothing was sent: check the new figures and send again.";
+
+/**
+ * Sign and send a prepared Ethereum transfer. Returns its hash at once; it confirms within a minute or two.
+ *
+ * Since 1.0.8 the transaction is prepared again here, while Keshi holds this address's lock: a fresh number, fresh
+ * fees and the balances as they are now. The reviewed recipient, asset and amount are kept exactly; the most it may
+ * cost in fees is the ceiling that was reviewed, and a send that would need more, or that the balances no longer
+ * cover, is refused so that it can be reviewed again. Nothing is signed from figures read before the review.
+ */
 async function sendEth_(secrets: core.Secrets, p: core.EthSendPlan): Promise<string> {
   const acct = core.ethAccountOf(secrets);
+  const rpc = new core.EthRpc();
   try {
-    const signed = core.signEthTx(p.tx, acct.privateKey);
-    // Saved before sending: if the answer is lost, the next send warns instead of paying twice.
-    await local.set("ethLastSend", { hash: signed.hash, at: Date.now() });
-    const hash = await new core.EthRpc().send(signed.raw, signed.hash);
+    const token = p.tx.data.length > 0;
+    const fresh = await rpc.prepare(acct.address, p.tx.to, p.tx.data, p.tx.value);
+    if (fresh.to !== p.tx.to || fresh.value !== p.tx.value || bytesToHex(fresh.data) !== bytesToHex(p.tx.data)) throw new Error("Refused: the send changed while it was prepared again. Nothing was sent.");
+    const cost = core.maxEthCost(fresh);
+    if (cost > p.fee) throw new Error(FEE_ROSE);
+    const [eth, held] = await Promise.all([rpc.ethBalance(acct.address), token ? rpc.tokenBalance(p.tx.to, acct.address) : Promise.resolve(0n)]);
+    if (eth < p.tx.value + cost) throw new Error("Your ETH balance changed since you reviewed this send and no longer covers it. Nothing was sent.");
+    if (token && held < p.amount) throw new Error("Your token balance changed since you reviewed this send and no longer covers it. Nothing was sent.");
+    const signed = core.signEthTx(fresh, acct.privateKey);
+    const hash = await rpc.send(signed.raw, signed.hash);
     ethActivityCache.delete(acct.address);
     return hash;
   } catch (e) {
-    if (e instanceof Error && /insufficient funds/i.test(e.message)) throw new Error("Not enough ETH on your Ethereum address to pay the Ethereum fee");
+    if (e instanceof Error && !(e instanceof core.EthUnclear) && /insufficient funds/i.test(e.message)) throw new Error("Not enough ETH on your Ethereum address to pay the Ethereum fee");
     throw e;
   }
 }
 
-/** The last Ethereum send from this device, if it went out in the last 30 minutes and is not mined yet. */
-export async function unconfirmedEthSend(): Promise<string | null> {
-  const last = await local.get<{ hash: string; at: number }>("ethLastSend");
-  if (!last || Date.now() - last.at > 30 * 60_000) return null;
-  const rpc = new core.EthRpc();
-  if (await rpc.mined(last.hash)) return null;
-  return (await rpc.knows(last.hash)) ? last.hash : null;
+/**
+ * The earlier Ethereum transaction from this wallet that a new one must wait for, if any (1.0.8): the same check
+ * every Ethereum operation makes before it signs. Null when there is none.
+ */
+export async function unconfirmedEthSend(secrets?: core.Secrets): Promise<EthWait | null> {
+  if (!secrets) return null;
+  return ethOpenOp(core.ethAccountOf(secrets).address, "Ethereum");
 }
 
 /* --------------------------------------------------------------- erase device */
@@ -757,7 +871,7 @@ export async function inscriptions(secrets: core.Secrets, net: core.Network, sna
 }
 
 export interface Crossing {
-  /** Pearl transaction for PRL to wPRL; Ethereum transaction for the way back. */
+  /** Pearl transaction for PRL to WPEARL; Ethereum transaction for the way back. */
   txid: string;
   eth: string;
   amount: bigint;
@@ -766,7 +880,7 @@ export interface Crossing {
   /** Confirmations the bridge asked for and its safety delay in seconds, as its quote gave them (1.0.6b): for the progress line. */
   need?: number;
   delay?: number;
-  /** The user asked to sell the wPRL on Uniswap once it arrives. */
+  /** The user asked to sell the WPEARL on Uniswap once it arrives. */
   then?: "sell";
   /** What the bridge's quote said would be issued, fee taken: the most a sale tied to this crossing may offer. */
   net?: bigint;
@@ -775,6 +889,15 @@ export interface Crossing {
    * or unclear. Cleared once the network confirms it; the record is dropped when the network clearly refused.
    */
   unsure?: boolean;
+  /**
+   * The arrival as Keshi itself checked it (1.0.8), never the bridge's word alone. To Ethereum: the WPEARL that the
+   * transaction the bridge names delivered to this address, read from its Transfer events. Back to Pearl: the PRL the
+   * Pearl transaction the bridge names paid to `to`. `final`: Ethereum counts that block as final, or Pearl has six
+   * confirmations of it. One transaction is never proof for two crossings.
+   */
+  proof?: { tx: string; amount: bigint; final?: boolean };
+  /** Back to Pearl (1.0.8): the PRL address the return pays, as the user asked for it. */
+  to?: string;
 }
 
 export interface EthHoldings {
@@ -816,7 +939,7 @@ export async function ethHistory(secrets: core.Secrets, fresh = false): Promise<
 }
 
 /** Swap on Uniswap from the wallet's own Ethereum address. */
-/** Buy an exact amount of wPRL with ETH on Uniswap: one transaction, no permission step, unused ETH refunded. */
+/** Buy an exact amount of WPEARL with ETH on Uniswap: one transaction, no permission step, unused ETH refunded. */
 async function buyWithEth_(secrets: core.Secrets, q: core.EthBuy, onStep: (t: string) => void): Promise<string> {
   try {
     return await core.ethBuy(new core.EthRpc(), core.ethAccountOf(secrets), q, onStep, core.swapFee());
@@ -827,7 +950,7 @@ async function buyWithEth_(secrets: core.Secrets, q: core.EthBuy, onStep: (t: st
 }
 
 /**
- * Send wPRL back through the bridge. Two Ethereum transactions when the bridge
+ * Send WPEARL back through the bridge. Two Ethereum transactions when the bridge
  * is not yet allowed to take this amount (permission, then the return itself);
  * one otherwise. The permission is for this exact amount, never unlimited.
  */
@@ -836,7 +959,7 @@ async function bridgeBack_(secrets: core.Secrets, amount: bigint, pearlAddress: 
   const acct = core.ethAccountOf(secrets);
   const rpc = new core.EthRpc();
   const [balance, allowance] = await Promise.all([rpc.tokenBalance(core.WPRL_CONTRACT, acct.address), rpc.allowance(core.WPRL_CONTRACT, acct.address, core.BRIDGE_CONTROLLER)]);
-  if (balance < amount) throw new Error("Not enough wPRL on your Ethereum address");
+  if (balance < amount) throw new Error("Not enough WPEARL on your Ethereum address");
   const gasError = (e: unknown) => (e instanceof Error && /insufficient funds/i.test(e.message) ? new Error("Not enough ETH on your Ethereum address to pay the Ethereum fee") : e);
   if (allowance < amount) {
     onStep("Step 1 of 2: allowing the bridge to take this amount…");
@@ -844,18 +967,18 @@ async function bridgeBack_(secrets: core.Secrets, amount: bigint, pearlAddress: 
       const tx = await rpc.prepare(acct.address, core.WPRL_CONTRACT, core.callData.approve(core.BRIDGE_CONTROLLER, amount));
       const signed = core.signEthTx(tx, acct.privateKey);
       const hash = await rpc.send(signed.raw, signed.hash);
-      if (!(await rpc.wait(hash))) throw new Error("Ethereum rejected the permission step. No wPRL was moved.");
+      if (!(await rpc.wait(hash))) throw new Error("Ethereum rejected the permission step. No WPEARL was moved.");
     } catch (e) {
       throw gasError(e);
     }
   }
-  onStep(allowance < amount ? "Step 2 of 2: sending wPRL to the bridge…" : "Sending wPRL to the bridge…");
+  onStep(allowance < amount ? "Step 2 of 2: sending WPEARL to the bridge…" : "Sending WPEARL to the bridge…");
   try {
     const tx = await rpc.prepare(acct.address, core.BRIDGE_CONTROLLER, core.callData.requestBurn(amount, pearlAddress));
     const signed = core.signEthTx(tx, acct.privateKey);
     // Written down before it leaves (1.0.7): the return is in "Your crossings" from the moment it is signed, so a
-    // lost answer or a closed window never leaves wPRL on its way with no record. If it cannot be written, nothing is sent.
-    const record: Crossing = { txid: signed.hash.toLowerCase(), eth: acct.address, amount, at: Date.now(), back: true };
+    // lost answer or a closed window never leaves WPEARL on its way with no record. If it cannot be written, nothing is sent.
+    const record: Crossing = { txid: signed.hash.toLowerCase(), eth: acct.address, amount, at: Date.now(), back: true, to: pearlAddress };
     try {
       await addCrossing({ ...record, unsure: true });
     } catch {
@@ -871,7 +994,7 @@ async function bridgeBack_(secrets: core.Secrets, amount: bigint, pearlAddress: 
     }
     await addCrossing(record).catch(() => {});
     await watchCrossing(hash, true).catch(() => {});
-    if (!(await rpc.wait(hash))) throw new Error("Ethereum rejected the return. Your wPRL was not moved; only the Ethereum fee was spent.");
+    if (!(await rpc.wait(hash))) throw new Error("Ethereum rejected the return. Your WPEARL was not moved; only the Ethereum fee was spent.");
     return hash;
   } catch (e) {
     throw gasError(e);
@@ -893,6 +1016,68 @@ export async function bridgeDepositAddress(eth: string, net: core.Network): Prom
   return address;
 }
 
+/**
+ * The deposit address the user compared by hand with pearlbridge.xyz for one Ethereum address (1.0.8). Kept as a
+ * pair: a crossing in the list is not proof that its address was checked, and another deposit address for the
+ * same Ethereum address (or another Ethereum address) asks for the comparison again.
+ */
+export async function bridgePairChecked(eth: string, deposit: string): Promise<boolean> {
+  const m = (await local.get<Record<string, string>>("bridgeChecked")) ?? {};
+  return Object.prototype.hasOwnProperty.call(m, eth.toLowerCase()) && m[eth.toLowerCase()] === deposit;
+}
+export async function markBridgePairChecked(eth: string, deposit: string): Promise<void> {
+  await exclusive("bridgeChecked", async () => {
+    const m = (await local.get<Record<string, string>>("bridgeChecked")) ?? {};
+    await local.set("bridgeChecked", { ...m, [eth.toLowerCase()]: deposit });
+  });
+}
+
+/** Pearl confirmations after which a return to Pearl is counted as final. */
+export const PEARL_FINAL_CONFIRMATIONS = 6;
+
+/**
+ * What Keshi itself can prove about a crossing the bridge reports as done (1.0.8), written into its record. To
+ * Ethereum: the WPEARL the named Ethereum transaction delivered to the crossing's address (its Transfer events), at
+ * most the PRL sent; final once Ethereum counts its block as final. Back to Pearl: the PRL the named Pearl
+ * transaction paid to the return address (or, for a record made before 1.0.8, to one of `mine`), at most the WPEARL
+ * sent; final at six confirmations. A transaction already used as proof for another crossing proves nothing here.
+ * Returns the proof, or a reason when there is none.
+ */
+export async function proveCrossing(c: Crossing, s: core.CrossingStatus & { pearlTx?: string }, mine: string[] = []): Promise<{ proof?: Crossing["proof"]; clash?: boolean }> {
+  if (s.phase !== "done") return {};
+  if (c.proof?.final) return { proof: c.proof };
+  const tx = c.back ? s.pearlTx : s.ethTx;
+  if (!tx) return {};
+  const others = ((await local.get<Crossing[]>("crossings")) ?? []).filter((x) => x.txid !== c.txid && x.proof);
+  if (others.some((x) => x.proof!.tx.toLowerCase() === tx.toLowerCase())) return { clash: true };
+  let proof: Crossing["proof"] | undefined;
+  if (!c.back) {
+    const rpc = new core.EthRpc();
+    const delivered = await rpc.tokenDelivered(tx, core.WPRL_CONTRACT, c.eth).catch(() => null);
+    if (delivered === null || delivered <= 0n || delivered > c.amount) return {};
+    const [st, finalized] = await Promise.all([rpc.txState(tx), rpc.finalizedBlock()]);
+    const final = (st.state === "confirmed" && finalized !== null && st.block > 0n && st.block <= finalized) || undefined;
+    proof = { tx, amount: delivered, final };
+  } else {
+    const t = await new core.Indexer(core.MAINNET).tx(tx).catch(() => null);
+    if (!t) return {};
+    const to = new Set(c.to ? [c.to] : mine);
+    let paid = 0n;
+    for (const o of t.vout ?? []) {
+      if ((o.addresses ?? []).some((a) => to.has(a)) && /^\d+$/.test(String(o.value ?? ""))) paid += BigInt(String(o.value));
+    }
+    if (paid <= 0n || paid > c.amount) return {};
+    proof = { tx, amount: paid, final: (t.confirmations ?? 0) >= PEARL_FINAL_CONFIRMATIONS || undefined };
+  }
+  await exclusive("crossings", async () => {
+    const all = (await local.get<Crossing[]>("crossings")) ?? [];
+    // Checked once more under the lock: another window may have used this transaction meanwhile.
+    if (all.some((x) => x.txid !== c.txid && x.proof?.tx.toLowerCase() === tx.toLowerCase())) return;
+    await local.set("crossings", all.map((x) => (x.txid === c.txid ? { ...x, proof } : x)));
+  });
+  return { proof };
+}
+
 /** Crossings of one account only: each record carries the Ethereum address it belongs to. */
 export const crossings = async (eth: string): Promise<Crossing[]> => ((await local.get<Crossing[]>("crossings")) ?? []).filter((c) => c.eth.toLowerCase() === eth.toLowerCase());
 /** The arrival alert (1.0.6b): on unless turned off. Turning it off also forgets the crossings it was watching. */
@@ -911,15 +1096,22 @@ export async function watchCrossing(txid: string, back: boolean): Promise<void> 
 }
 /** Forgets a crossing whose payment the network clearly refused: nothing left, so there is nothing to follow. */
 export async function dropCrossing(txid: string): Promise<void> {
-  const all = (await local.get<Crossing[]>("crossings")) ?? [];
-  await local.set("crossings", all.filter((x) => x.txid !== txid));
+  await exclusive("crossings", async () => {
+    const all = (await local.get<Crossing[]>("crossings")) ?? [];
+    await local.set("crossings", all.filter((x) => x.txid !== txid));
+  });
 }
 /** Adds a crossing, or writes again over the one with the same transaction (never twice in the list). */
 export async function addCrossing(c: Crossing): Promise<void> {
-  const all = ((await local.get<Crossing[]>("crossings")) ?? []).filter((x) => x.txid !== c.txid);
-  // Up to 30 per account, so a busy account never pushes another one's records out.
-  const mine = [c, ...all.filter((x) => x.eth.toLowerCase() === c.eth.toLowerCase())].slice(0, 30);
-  await local.set("crossings", [...mine, ...all.filter((x) => x.eth.toLowerCase() !== c.eth.toLowerCase())]);
+  await exclusive("crossings", async () => {
+    const was = ((await local.get<Crossing[]>("crossings")) ?? []).find((x) => x.txid === c.txid);
+    const all = ((await local.get<Crossing[]>("crossings")) ?? []).filter((x) => x.txid !== c.txid);
+    // What was proven about it (1.0.8) is never lost when the record is written again.
+    const next: Crossing = was?.proof && !c.proof ? { ...c, proof: was.proof } : c;
+    // Up to 30 per account, so a busy account never pushes another one's records out.
+    const mine = [next, ...all.filter((x) => x.eth.toLowerCase() === c.eth.toLowerCase())].slice(0, 30);
+    await local.set("crossings", [...mine, ...all.filter((x) => x.eth.toLowerCase() !== c.eth.toLowerCase())]);
+  });
 }
 
 /* ------------------------------------------------- Buying with USDT elsewhere */
@@ -938,7 +1130,7 @@ export interface UsdtPurchase {
   /** USDT sent, in the chain's smallest unit. */
   amount: bigint;
   /**
-   * What was bought: USDT on Ethereum, swapped for wPRL in a second step (since 1.0.4), or ETH
+   * What was bought: USDT on Ethereum, swapped for WPEARL in a second step (since 1.0.4), or ETH
    * for fees. "wprl" is a one-step purchase made by 1.0.3.
    */
   to: "wprl" | "eth" | "usdt";
@@ -953,7 +1145,7 @@ export interface UsdtPurchase {
   received?: bigint;
   /** The Ethereum transaction that delivered it, as LI.FI named it. */
   receivingTx?: string;
-  /** The Uniswap swap that turned the USDT into wPRL, once it is in a block. */
+  /** The Uniswap swap that turned the USDT into WPEARL, once it is in a block. */
   swapped?: string;
   /** A swap sent and not yet seen in a block: never sent twice while the network still has it. */
   swapping?: string;
@@ -964,9 +1156,11 @@ export async function usdtPurchases(from: string): Promise<UsdtPurchase[]> {
   return ((await local.get<UsdtPurchase[]>("lifi")) ?? []).filter((p) => p.from?.toLowerCase() === from.toLowerCase());
 }
 export async function recordPurchase(p: UsdtPurchase): Promise<void> {
-  const all = ((await local.get<UsdtPurchase[]>("lifi")) ?? []).filter((x) => x.txHash !== p.txHash);
-  const same = (x: UsdtPurchase) => x.from?.toLowerCase() === p.from.toLowerCase();
-  await local.set("lifi", [p, ...all.filter(same).slice(0, 29), ...all.filter((x) => !same(x))]);
+  await exclusive("lifi", async () => {
+    const all = ((await local.get<UsdtPurchase[]>("lifi")) ?? []).filter((x) => x.txHash !== p.txHash);
+    const same = (x: UsdtPurchase) => x.from?.toLowerCase() === p.from.toLowerCase();
+    await local.set("lifi", [p, ...all.filter(same).slice(0, 29), ...all.filter((x) => !same(x))]);
+  });
 }
 
 /** The lasting outcome of a LI.FI status, or nothing while it is still moving. */
@@ -1023,7 +1217,7 @@ async function buyWithUsdt_(secrets: core.Secrets, chain: core.SourceChain, q: c
       // Taken off the list only when the network clearly refused it. Any other failure (a lost connection) may hide a
       // transaction that did go out: it stays in the list, followed like the others, and the user is told so.
       const msg = e instanceof Error ? e.message : String(e);
-      if (/insufficient|nonce|underpriced|exceeds|revert|intrinsic gas|fee cap|gas required/i.test(msg)) {
+      if (core.ethRefused(e)) {
         await forgetPurchase(signed.hash).catch(() => {});
         throw e;
       }
@@ -1035,8 +1229,10 @@ async function buyWithUsdt_(secrets: core.Secrets, chain: core.SourceChain, q: c
 }
 
 async function forgetPurchase(txHash: string): Promise<void> {
-  const all = (await local.get<UsdtPurchase[]>("lifi")) ?? [];
-  await local.set("lifi", all.filter((x) => x.txHash.toLowerCase() !== txHash.toLowerCase()));
+  await exclusive("lifi", async () => {
+    const all = (await local.get<UsdtPurchase[]>("lifi")) ?? [];
+    await local.set("lifi", all.filter((x) => x.txHash.toLowerCase() !== txHash.toLowerCase()));
+  });
 }
 
 /**
@@ -1055,16 +1251,30 @@ export function usdtToSwap(p: UsdtPurchase, held: bigint): bigint {
  * What LI.FI says arrived, checked against Ethereum itself: USDT delivered to the buyer's own address by the
  * transaction LI.FI names. Returns the verified amount and that transaction, or nothing to record when the
  * chain does not confirm it (the purchase is then shown as not verified, and the swap capped at the quote).
+ *
+ * With `bind` (1.0.8), the evidence must also belong to that purchase: LI.FI's status must name its source
+ * transaction when it names one, the delivering transaction must not already be the evidence of another purchase,
+ * and it must not be older than the purchase itself (when its block's time can be read).
  */
-export async function verifiedArrival(s: core.LifiStatus, from: string, rpc = new core.EthRpc()): Promise<{ received: bigint; receivingTx: string } | undefined> {
+export async function verifiedArrival(s: core.LifiStatus, from: string, rpc = new core.EthRpc(), bind?: { txHash: string; at: number }): Promise<{ received: bigint; receivingTx: string } | undefined> {
   if (!s.receivingTx || !s.receivedAmount || s.receivedToken?.toLowerCase() !== core.ETH_USDT.toLowerCase() || s.receivedChain !== 1n) return undefined;
+  if (bind) {
+    if (s.sendingTx && s.sendingTx.toLowerCase() !== bind.txHash.toLowerCase()) return undefined;
+    const used = ((await local.get<UsdtPurchase[]>("lifi")) ?? []).some((x) => x.txHash.toLowerCase() !== bind.txHash.toLowerCase() && x.receivingTx?.toLowerCase() === s.receivingTx!.toLowerCase());
+    if (used) return undefined;
+  }
   const delivered = await rpc.tokenDelivered(s.receivingTx, core.ETH_USDT, from).catch(() => null);
   if (!delivered) return undefined;
+  if (bind) {
+    const st = await rpc.txState(s.receivingTx);
+    const t = st.state === "confirmed" && st.block > 0n ? await rpc.blockTime(st.block) : null;
+    if (t !== null && t * 1000 < bind.at - 120_000) return undefined;
+  }
   return { received: delivered, receivingTx: s.receivingTx };
 }
 
 /**
- * Second step of a USDT purchase: swap the USDT that arrived on Ethereum for wPRL on Uniswap, from the
+ * Second step of a USDT purchase: swap the USDT that arrived on Ethereum for WPEARL on Uniswap, from the
  * wallet's own address (privately, through Flashbots, when that setting is on). Keshi's fee was taken on
  * the first step, so none is taken here. `price` is today's PRL price from Keshi's own feeds: a Uniswap
  * price 20% worse is refused, as on the first step.
@@ -1075,7 +1285,7 @@ async function finishUsdtPurchase_(secrets: core.Secrets, shown: UsdtPurchase, o
   const p = (await usdtPurchases(acct.address)).find((x) => x.txHash === shown.txHash);
   if (!p || p.to !== "usdt") throw new Error("Unknown purchase.");
   if (p.from.toLowerCase() !== acct.address.toLowerCase()) throw new Error("This purchase belongs to another account.");
-  if (p.swapped) throw new Error("This USDT was already swapped for wPRL.");
+  if (p.swapped) throw new Error("This USDT was already swapped for WPEARL.");
   // Checked here too, not only by the screen: the purchase must be recorded as arrived, and when its arrival was
   // not matched to a transfer on Ethereum, the swap goes ahead only on the user's explicit word, as a swap of
   // USDT the address holds (still capped at the quote).
@@ -1089,7 +1299,7 @@ async function finishUsdtPurchase_(secrets: core.Secrets, shown: UsdtPurchase, o
     const ended = await rpc.outcome(p.swapping);
     if (ended === true) {
       await recordPurchase({ ...p, swapped: p.swapping, swapping: undefined });
-      throw new Error("This USDT was already swapped for wPRL.");
+      throw new Error("This USDT was already swapped for WPEARL.");
     }
     // Refused in a block (the price moved): the USDT is still there and the swap can be tried again.
     if (ended === false) await recordPurchase({ ...p, swapping: undefined });
@@ -1238,30 +1448,129 @@ async function unwrapWeth_(secrets: core.Secrets, amount: bigint): Promise<strin
 /** One signed Ethereum (or source-chain) transaction, written down before it leaves. */
 export interface EthOp {
   hash: string;
-  /** What the user was doing: "Swap", "Bridge wPRL back to PRL", "Buy with USDT"… A permission step is recorded like the rest. */
+  /** What the user was doing: "Swap", "Bridge WPEARL back to PRL", "Buy with USDT"… A permission step is recorded like the rest. */
   what: string;
   chain: string;
   from: string;
   nonce: number | null;
   at: number;
-  /** Unset while not known: a transaction that was signed and may or may not have gone out. */
-  outcome?: "confirmed" | "failed";
+  /** The operation it belongs to (1.0.8): every transaction one tap signed (a permission, then the swap) shares it. */
+  op?: string;
+  /**
+   * Unset while not known: a transaction that was signed and may or may not have gone out. "dropped": the network
+   * never had it and its number is still free; "replaced": its number was used by another transaction, so it can
+   * never be mined (both 1.0.8, and only concluded after a while, never from one quick answer).
+   */
+  outcome?: "confirmed" | "failed" | "dropped" | "replaced";
 }
 
-let current: { what: string; chain: string; from: string } | null = null;
+let current: { what: string; chain: string; from: string; op: string } | null = null;
 const busyHere = new Set<string>();
+const opId = (): string => (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
 /** Every transaction handed to `EthRpc.send` passes here first: its hash, number and purpose are saved before the network sees it. */
 core.setSendJournal(async (hash, nonce) => {
   if (!current) return;
-  const all = ((await local.get<EthOp[]>("ethJournal")) ?? []).filter((o) => o.hash !== hash);
-  await local.set("ethJournal", [{ hash, nonce, at: Date.now(), ...current }, ...all].slice(0, 60));
+  const entry: EthOp = { hash, nonce, at: Date.now(), ...current };
+  await exclusive("ethJournal", async () => {
+    const all = ((await local.get<EthOp[]>("ethJournal")) ?? []).filter((o) => o.hash !== hash);
+    await local.set("ethJournal", [entry, ...all].slice(0, 60));
+  });
 });
+
+/** Writes outcomes found on the chain into the stored journal, without touching anything another window wrote meanwhile. */
+async function settleOps(found: Record<string, EthOp["outcome"]>): Promise<void> {
+  if (!Object.keys(found).length) return;
+  await exclusive("ethJournal", async () => {
+    const fresh = (await local.get<EthOp[]>("ethJournal")) ?? [];
+    await local.set("ethJournal", fresh.map((o) => (!o.outcome && found[o.hash] ? { ...o, outcome: found[o.hash] } : o)));
+  });
+}
+
+const rpcFor = (chain: string): core.EthRpc => {
+  const source = core.SOURCE_CHAINS.find((c) => c.name === chain);
+  return source ? new core.EthRpc(undefined, source.rpcs) : new core.EthRpc();
+};
+
+/** How long a transaction no server has seen still counts as possibly on its way, before Keshi concludes it is not. */
+export const ETH_SETTLE_MS = 10 * 60_000;
+
+/** An earlier transaction a new one must wait for. */
+export interface EthWait {
+  op: EthOp;
+  /** waiting: the network has it, not yet in a block; unknown: the chain could not be asked; young: too early to tell. */
+  why: "waiting" | "unknown" | "young";
+}
+
+/**
+ * The earlier transaction from `from` on `chain` that is not settled and that a new one must wait for, or null (1.0.8).
+ * Each one the journal does not know the end of is asked about: in a block, it is settled; seen by the network, it
+ * is waiting; not seen, its number is checked. Only after ETH_SETTLE_MS, and with its receipt asked for once more,
+ * is one the network never had marked as dropped (number still free) or replaced (number used by another). A chain
+ * that cannot be reached settles nothing: "unknown" is never read as "not sent".
+ */
+export async function ethOpenOp(from: string, chain: string): Promise<EthWait | null> {
+  const open = ((await local.get<EthOp[]>("ethJournal")) ?? []).filter((o) => o.from?.toLowerCase() === from.toLowerCase() && o.chain === chain && !o.outcome).slice(0, 10);
+  if (!open.length) return null;
+  const rpc = rpcFor(chain);
+  const found: Record<string, EthOp["outcome"]> = {};
+  let wait: EthWait | null = null;
+  let used: bigint | null | undefined;
+  const inBlock = (st: core.EthTxState, hash: string): boolean => {
+    if (st.state !== "confirmed" && st.state !== "failed") return false;
+    found[hash] = st.state;
+    return true;
+  };
+  for (const o of open) {
+    const st = await rpc.txState(o.hash);
+    if (inBlock(st, o.hash)) continue;
+    if (st.state === "unreachable") {
+      wait ??= { op: o, why: "unknown" };
+      continue;
+    }
+    const seen = await rpc.seen(o.hash);
+    if (seen !== false) {
+      wait ??= { op: o, why: seen ? "waiting" : "unknown" };
+      continue;
+    }
+    if (Date.now() - o.at < ETH_SETTLE_MS) {
+      wait ??= { op: o, why: "young" };
+      continue;
+    }
+    // Asked again: a server a block behind could have missed it the first time.
+    const again = await rpc.txState(o.hash);
+    if (inBlock(again, o.hash)) continue;
+    if (again.state === "unreachable") {
+      wait ??= { op: o, why: "unknown" };
+      continue;
+    }
+    if (o.nonce !== null) {
+      if (used === undefined) used = await rpc.usedNonce(from).catch(() => null);
+      if (used === null) {
+        wait ??= { op: o, why: "unknown" };
+        continue;
+      }
+      found[o.hash] = used > BigInt(o.nonce) ? "replaced" : "dropped";
+    } else found[o.hash] = "dropped";
+  }
+  await settleOps(found).catch(() => {});
+  return wait;
+}
+
+export function ethWaitText(w: EthWait): string {
+  const o = w.op;
+  const what = `${o.what.replace(/\bwPRL\b/g, "WPEARL")} (${o.hash.slice(0, 10)}…)`;
+  if (w.why === "waiting") return `Your earlier ${what} is still waiting for a block on ${w.op.chain}. Wait for it to be confirmed, usually a minute or two, then try again. Nothing new was sent.`;
+  if (w.why === "unknown") return `Keshi cannot reach ${w.op.chain} to check your earlier ${what}, which may have gone out. Nothing new was sent; try again in a moment.`;
+  return `Keshi cannot tell yet whether your earlier ${what} went out. Wait a few minutes, check it under Settings, Ethereum transactions sent by this wallet, then try again. Nothing new was sent.`;
+}
 
 /**
  * Runs one operation that signs Ethereum transactions, alone: a second Keshi window (or a second tap) asking for
  * another one from the same address meanwhile is refused, so that two transactions are never prepared with the
- * same number. The browser's own lock is used, shared by every Keshi window.
+ * same number. The browser's own lock is used, shared by every Keshi window. Since 1.0.8, an earlier transaction from
+ * the same address on the same chain whose fate is not known holds up the new operation (`ethOpenOp`): an answer
+ * lost on the way back never leads to sending twice.
  */
 async function ethTurn<T>(secrets: core.Secrets, what: string, chain: string, run: () => Promise<T>): Promise<T> {
   const from = core.ethAccountOf(secrets).address;
@@ -1270,8 +1579,10 @@ async function ethTurn<T>(secrets: core.Secrets, what: string, chain: string, ru
   const go = async () => {
     if (busyHere.has(key)) throw busy();
     busyHere.add(key);
-    current = { what, chain, from };
     try {
+      const wait = await ethOpenOp(from, chain);
+      if (wait) throw new Error(ethWaitText(wait));
+      current = { what, chain, from, op: opId() };
       return await run();
     } finally {
       current = null;
@@ -1291,30 +1602,26 @@ export async function ethJournal(address: string, reconcile = true): Promise<Eth
   const all = (await local.get<EthOp[]>("ethJournal")) ?? [];
   const mine = all.filter((o) => o.from?.toLowerCase() === address.toLowerCase());
   if (!reconcile) return mine;
-  let changed = false;
+  const found: Record<string, EthOp["outcome"]> = {};
   for (const o of mine.slice(0, 20)) {
     if (o.outcome || Date.now() - o.at < 20_000) continue;
-    const source = core.SOURCE_CHAINS.find((c) => c.name === o.chain);
-    const ended = await (source ? new core.EthRpc(undefined, source.rpcs) : new core.EthRpc()).outcome(o.hash).catch(() => null);
-    if (ended === null) continue;
-    o.outcome = ended ? "confirmed" : "failed";
-    changed = true;
+    const st = await rpcFor(o.chain).txState(o.hash);
+    if (st.state === "confirmed" || st.state === "failed") found[o.hash] = o.outcome = st.state;
   }
-  if (changed) {
-    const fresh = (await local.get<EthOp[]>("ethJournal")) ?? [];
-    await local.set("ethJournal", fresh.map((o) => mine.find((m) => m.hash === o.hash) ?? o)).catch(() => {});
-  }
-  return mine;
+  await settleOps(found).catch(() => {});
+  // Dropped or replaced is only concluded by the full check, chain by chain.
+  for (const chain of [...new Set(mine.filter((o) => !o.outcome).map((o) => o.chain))]) await ethOpenOp(address, chain).catch(() => null);
+  return ((await local.get<EthOp[]>("ethJournal")) ?? []).filter((o) => o.from?.toLowerCase() === address.toLowerCase());
 }
 
 export const sendEth = (secrets: core.Secrets, p: core.EthSendPlan): Promise<string> => ethTurn(secrets, "Send", "Ethereum", () => sendEth_(secrets, p));
-export const buyWithEth = (secrets: core.Secrets, q: core.EthBuy, onStep: (t: string) => void): Promise<string> => ethTurn(secrets, "Buy wPRL with ETH", "Ethereum", () => buyWithEth_(secrets, q, onStep));
+export const buyWithEth = (secrets: core.Secrets, q: core.EthBuy, onStep: (t: string) => void): Promise<string> => ethTurn(secrets, "Buy WPEARL with ETH", "Ethereum", () => buyWithEth_(secrets, q, onStep));
 export const bridgeBack = (secrets: core.Secrets, amount: bigint, pearlAddress: string, onStep: (text: string) => void): Promise<string> =>
-  ethTurn(secrets, "Bridge wPRL back to PRL", "Ethereum", () => bridgeBack_(secrets, amount, pearlAddress, onStep));
+  ethTurn(secrets, "Bridge WPEARL back to PRL", "Ethereum", () => bridgeBack_(secrets, amount, pearlAddress, onStep));
 export const buyWithUsdt = (secrets: core.Secrets, chain: core.SourceChain, q: core.LifiQuote, asked: bigint, onStep: (text: string) => void, leg: "usdt" | "eth" = "usdt"): Promise<string> =>
   ethTurn(secrets, "Buy with USDT", chain.name, () => buyWithUsdt_(secrets, chain, q, asked, onStep, leg));
 export const finishUsdtPurchase = (secrets: core.Secrets, shown: UsdtPurchase, onStep: (t: string) => void, price?: number | null, unmatchedOk = false): Promise<string> =>
-  ethTurn(secrets, "Swap USDT to wPRL", "Ethereum", () => finishUsdtPurchase_(secrets, shown, onStep, price, unmatchedOk));
+  ethTurn(secrets, "Swap USDT to WPEARL", "Ethereum", () => finishUsdtPurchase_(secrets, shown, onStep, price, unmatchedOk));
 export const swap = (secrets: core.Secrets, route: core.Route, onStep: (t: string) => void, eth = false): Promise<string> => ethTurn(secrets, "Swap", "Ethereum", () => swap_(secrets, route, onStep, eth));
 export const unwrapWeth = (secrets: core.Secrets, amount: bigint): Promise<string> => ethTurn(secrets, "WETH to ETH", "Ethereum", () => unwrapWeth_(secrets, amount));
 

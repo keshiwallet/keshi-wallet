@@ -18,8 +18,8 @@ type Sheet =
   | { kind: "tx"; tx: core.Activity; flag?: core.Flag }
   | { kind: "ethtx"; tx: core.EthActivity }
   | { kind: "tokens" }
-  | { kind: "asset"; asset: "ETH" | "wPRL" }
-  | { kind: "ethsend"; asset: "ETH" | "wPRL" }
+  | { kind: "asset"; asset: "ETH" | "WPEARL" }
+  | { kind: "ethsend"; asset: "ETH" | "WPEARL" }
   | { kind: "prl" }
   | { kind: "miner"; pool?: core.PoolId }
   | { kind: "connect"; pool: string }
@@ -128,15 +128,15 @@ const COIN_COLORS: Record<string, string> = { USDT: "#26a17b", USDC: "#2775ca", 
 // Official marks: the Pearl "P" (Pearl Research Labs, ISC licence) and the Ethereum diamond (CC0 icon set).
 const PEARL_MARK = ["M172.982 29.9973H240.204C304 30 347 59 347 108.5C347 154 307 187 240 187V170C284 168 300 142 300 108C300 70 274 47 234 47H218V263H265V280H131V263H172.982V29.9973Z", "M135 186.934C69.6493 186.934 29 157.511 29 108.249C29 62.9709 67.7444 29.9969 135 29.9969L135 186.934Z"];
 const ETH_MARK = [[".602", "M16.498 4v8.87l7.497 3.35z"], ["1", "M16.498 4L9 16.22l7.498-3.35z"], [".602", "M16.498 21.968v6.027L24 17.616z"], ["1", "M16.498 27.995v-6.028L9 17.616z"], [".2", "M16.498 20.573l7.497-4.353-7.497-3.348z"], [".602", "M9 16.22l7.498 4.353v-7.701z"]];
-/** A round badge for an asset: the real Pearl and Ethereum logos for PRL/wPRL and ETH/WETH, a steady colour for everything else. */
+/** A round badge for an asset: the real Pearl and Ethereum logos for PRL/WPEARL and ETH/WETH, a steady colour for everything else. */
 function Coin({ name, native = false, mini = false }: { name: string; native?: boolean; mini?: boolean }) {
   const n = name.toUpperCase();
   const m = mini ? " mini" : "";
   // The official marks are reserved for the real assets: a token that merely
   // calls itself "PRL" or "ETH" gets a plain badge.
-  if (native && (n === "PRL" || n === "WPRL"))
+  if (native && (n === "PRL" || n === "WPEARL"))
     return (
-      <span className={`coin brand prl${n === "WPRL" ? " wrapped" : ""}${m}`} aria-hidden="true">
+      <span className={`coin brand prl${n === "WPEARL" ? " wrapped" : ""}${m}`} aria-hidden="true">
         <svg viewBox="0 0 376 310">{PEARL_MARK.map((d, i) => <path key={i} d={d} fill="currentColor" />)}</svg>
       </span>
     );
@@ -169,7 +169,7 @@ function QrImage({ svg, small }: { svg: string; small?: boolean }) {
   return <div className={small ? "qr small" : "qr"}>{svg && <img src={"data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg)} alt="QR code" />}</div>;
 }
 
-/** The wallet's own Ethereum address, with a QR code, for topping up ETH or wPRL. */
+/** The wallet's own Ethereum address, with a QR code, for topping up ETH or WPEARL. */
 function EthAddressCard({ address, title = "Your Ethereum address in Keshi", chain, children }: { address: string; title?: string; /** Named when the card is shown for another EVM chain (Arbitrum…): the note then says the address is the same everywhere. */ chain?: string; children?: ReactNode }) {
   const [svg, setSvg] = useState("");
   const [copied, copy] = useCopy();
@@ -188,7 +188,7 @@ function EthAddressCard({ address, title = "Your Ethereum address in Keshi", cha
       <p className="muted small">
         {chain
           ? `Your EVM address: the same on ${chain}, Ethereum, Arbitrum, BNB Chain and Polygon. Send USDT to it on ${chain} only. Never send PRL to this address.`
-          : "Ethereum network only: ETH, wPRL and other Ethereum tokens. Never send PRL to this address."}
+          : "Ethereum network only: ETH, WPEARL and other Ethereum tokens. Never send PRL to this address."}
       </p>
     </div>
   );
@@ -350,7 +350,7 @@ export function App() {
       <Onboarding
         start={startOn}
         onDone={(s) => {
-          // The Ethereum side (ETH, wPRL) shows from the start, like every multi-chain wallet: buying with USDT and
+          // The Ethereum side (ETH, WPEARL) shows from the start, like every multi-chain wallet: buying with USDT and
           // the bridge both live there. Settings > Privacy > "Check Ethereum automatically" turns it off for those who prefer.
           setSecrets(s);
           setStage("ready");
@@ -1042,7 +1042,7 @@ function Home({ snap, secrets, net, price, loading, error, open, settings, reloa
     const have = mine[t.ticker] ?? 0n;
     if (have > 0n) rows.push({ key: "t:" + t.ticker, name: t.name, where: "PRL-20 token", amount: bigCompact(have), prl: t.floorGrains ? (t.floorGrains / 1e8) * Number(have) : undefined, onClick: () => open({ kind: "tokens" }) });
   }
-  if (hold && hold.wprl > 0n) rows.push({ key: "wprl", name: "wPRL", where: "Ethereum", amount: formatPrl(hold.wprl, 4), prl: prlToNumber(hold.wprl), onClick: () => open({ kind: "asset", asset: "wPRL" }) });
+  if (hold && hold.wprl > 0n) rows.push({ key: "wprl", name: "WPEARL", where: "Ethereum", amount: formatPrl(hold.wprl, 4), prl: prlToNumber(hold.wprl), onClick: () => open({ kind: "asset", asset: "WPEARL" }) });
   if (hold && hold.usdt > 0n) rows.push({ key: "usdt", name: "USDT", where: "Ethereum", amount: core.formatUnits(hold.usdt, 6, 2), prl: price ? Number(hold.usdt) / 1e6 / price : undefined });
   // Always listed once the Ethereum side is on, even at zero: it answers "is there any ETH for fees?" at a glance.
   if (hold) rows.push({ key: "eth", name: "ETH", where: "Ethereum, pays Ethereum fees", amount: fmtEth(hold.eth), usd: ethUsd ? (Number(hold.eth) / 1e18) * ethUsd : undefined, onClick: () => open({ kind: "asset", asset: "ETH" }) });
@@ -1162,15 +1162,8 @@ function Home({ snap, secrets, net, price, loading, error, open, settings, reloa
       {snap && total === 0 && snap.activity.length === 0 && snap.immature === 0n && (
         <div className="card start">
           <strong>Your wallet is ready</strong>
+          {/* No buttons here (1.0.8): Receive and Buy are already in the row of four above. */}
           <p className="muted">It is empty for now. Receive PRL from someone, from an exchange or from your mining pool, or buy some.</p>
-          <div className="actions">
-            <button className="btn primary" onClick={() => open({ kind: "receive" })}>
-              Receive PRL
-            </button>
-            <button className="btn" onClick={() => open({ kind: "trade", side: "buy" })}>
-              Buy PRL
-            </button>
-          </div>
         </div>
       )}
       <h3>Your assets</h3>
@@ -1197,7 +1190,7 @@ function Home({ snap, secrets, net, price, loading, error, open, settings, reloa
       )}
       {snap && net.id === "mainnet" && (unread.tokens || unread.eth) && (
         <p className="hint">
-          Could not be read just now: {[unread.tokens ? "PRL-20 token balances" : "", unread.eth ? "Ethereum (ETH, wPRL, USDT)" : ""].filter(Boolean).join(" and ")}.
+          Could not be read just now: {[unread.tokens ? "PRL-20 token balances" : "", unread.eth ? "Ethereum (ETH, WPEARL, USDT)" : ""].filter(Boolean).join(" and ")}.
           {hold || Object.keys(mine).length ? " The figures shown for them are the last ones Keshi read." : " They are not in the total."} Try Refresh in a moment.
         </p>
       )}
@@ -1300,7 +1293,7 @@ function ActivityTab({ snap, net, settings, open, secrets, price }: Ctx & { open
           </button>
         </div>
       )}
-      {ethErr === SKIPPED && chain !== "pearl" && <p className="hint">Part of the Ethereum history could not be read right now: ETH paid out by contracts (the ETH of a swap, for example) may be missing below. Try again in a moment.</p>}
+      {ethErr === SKIPPED && chain !== "pearl" && <p className="hint">Part of the Ethereum history could not be read right now: some entries (the ETH of a swap, for example) may be missing below. Try again in a moment.</p>}
       {ethErr && ethErr !== SKIPPED && chain !== "pearl" && <p className="hint">Ethereum history could not be read right now: {ethErr}. Pearl payments are complete. Keshi reads it from the public explorer Blockscout: try again in a moment.</p>}
       <ActivityList
         items={pearlShown}
@@ -1310,7 +1303,7 @@ function ActivityTab({ snap, net, settings, open, secrets, price }: Ctx & { open
         flags={flags}
         hidden={settings.hideBalance}
         open={open}
-        empty={chain === "ethereum" ? "Nothing on Ethereum yet. ETH, wPRL and swaps on your Ethereum address will be listed here." : "Nothing here yet. Payments you send and receive will be listed here."}
+        empty={chain === "ethereum" ? "Nothing on Ethereum yet. ETH, WPEARL and swaps on your Ethereum address will be listed here." : "Nothing here yet. Payments you send and receive will be listed here."}
       />
       {((snap && snap.activity.length > limit && chain !== "ethereum") || (ethCount > limit && chain !== "pearl")) && (
         <button className="btn" onClick={() => setLimit(limit + 200)}>
@@ -1341,7 +1334,7 @@ function ActivityList({ items, eth = [], ethLoading = false, prices = {}, hidden
   const glyph = (a: core.Activity) => (flags[a.txid] ? "warn" : a.kind === "mined" ? "mining" : a.kind === "moved" ? "swap" : a.net >= 0n ? "receive" : "send");
   const ethGlyph = (e: core.EthActivity) => (e.kind === "swap" || e.kind === "unwrap" || e.kind === "wrap" || e.kind === "contract" ? "swap" : e.main.amount >= 0n ? "receive" : "send");
   const value = (asset: string, amount: bigint, decimals: number) => {
-    const p = asset === "ETH" || asset === "WETH" ? prices.eth : asset === "PRL" || asset === "wPRL" ? prices.prl : asset === "USDT" || asset === "USDC" ? 1 : null;
+    const p = asset === "ETH" || asset === "WETH" ? prices.eth : asset === "PRL" || asset === "WPEARL" ? prices.prl : asset === "USDT" || asset === "USDC" ? 1 : null;
     return p ? usd((Math.abs(Number(amount)) / 10 ** decimals) * p) : "";
   };
   const leg = (l: core.EthLeg) => `${l.amount >= 0n ? "+" : "−"}${core.formatUnits(l.amount < 0n ? -l.amount : l.amount, l.decimals, l.decimals > 8 ? 5 : 4)} ${l.asset}`;
@@ -1380,7 +1373,7 @@ function ActivityList({ items, eth = [], ethLoading = false, prices = {}, hidden
                   <button onClick={() => open({ kind: "ethtx", tx: r.eth! })}>
                     <span className={`glyph ${r.eth!.failed || r.eth!.flag ? "bad" : r.eth!.kind === "swap" || r.eth!.kind === "unwrap" || r.eth!.kind === "wrap" ? "" : r.eth!.main.amount >= 0n ? "in" : "out"}`} aria-hidden="true">
                       <Icon name={r.eth!.flag ? "warn" : ethGlyph(r.eth!)} size={16} />
-                      <Coin name={r.eth!.main.asset} native={["ETH", "WETH", "wPRL", "USDT"].includes(r.eth!.main.asset)} mini />
+                      <Coin name={r.eth!.main.asset} native={["ETH", "WETH", "WPEARL", "USDT"].includes(r.eth!.main.asset)} mini />
                     </span>
                     <span className="main">
                       <span>
@@ -1419,7 +1412,7 @@ function EthTxDetail({ tx, secrets, price, onClose }: Ctx & { tx: core.EthActivi
   }, []);
   // Value today of a leg, in dollars, when Keshi knows the asset's price.
   const worth = (l: core.EthLeg) => {
-    const p = l.asset === "ETH" || l.asset === "WETH" ? ethUsd : l.asset === "PRL" || l.asset === "wPRL" ? price : l.asset === "USDT" || l.asset === "USDC" ? 1 : null;
+    const p = l.asset === "ETH" || l.asset === "WETH" ? ethUsd : l.asset === "PRL" || l.asset === "WPEARL" ? price : l.asset === "USDT" || l.asset === "USDC" ? 1 : null;
     return p ? usd((Math.abs(Number(l.amount)) / 10 ** l.decimals) * p) : null;
   };
   const leg = (l: core.EthLeg) => `${l.amount >= 0n ? "+" : "−"}${core.formatUnits(l.amount < 0n ? -l.amount : l.amount, l.decimals, l.decimals > 8 ? 6 : 4)} ${l.asset}`;
@@ -1604,7 +1597,7 @@ function Receive({ snap, secrets, net, onClose, settings, saveSettings }: Ctx & 
     return (
       <div className="screen">
         <Header title="Receive on Ethereum" onBack={() => setOnEth(false)} />
-        <p className="muted">For wPRL and the ETH that pays Ethereum fees (bridge back to PRL, swaps). It comes from the same recovery phrase as your Pearl wallet.</p>
+        <p className="muted">For WPEARL and the ETH that pays Ethereum fees (bridge back to PRL, swaps). It comes from the same recovery phrase as your Pearl wallet.</p>
         <EthAddressCard address={ethAddress} title="Your Ethereum address" />
       </div>
     );
@@ -1641,7 +1634,7 @@ function Receive({ snap, secrets, net, onClose, settings, saveSettings }: Ctx & 
             : "A new address appears after each payment, which keeps your payments harder to link. Old addresses keep working."}
       </p>
       <button className="link" onClick={() => setOnEth(true)}>
-        Receive ETH or wPRL on Ethereum
+        Receive ETH or WPEARL on Ethereum
       </button>
     </div>
   );
@@ -1688,18 +1681,20 @@ function Send({ snap, secrets, net, price, reload, preset, onClose, settings }: 
   const [known, setKnown] = useState<string[]>([]);
   const [review, setReview] = useState<core.Plan | null>(null);
   const [ack, setAck] = useState(false);
-  // A first crossing to an Ethereum address (none recorded for it yet): its deposit address must be compared by hand.
-  // Assumed first until the record is read, so that the check is never skipped by a slow read.
+  // A deposit address not yet compared by hand for this Ethereum address (1.0.8: the comparison itself is recorded, as a
+  // pair; earlier crossings are not proof of it). Assumed not compared until the record is read, so that the check is
+  // never skipped by a slow read.
   const [firstCrossing, setFirstCrossing] = useState(true);
   const [compared, setCompared] = useState(false);
   const [copiedTag, copyText] = useCopy();
   useEffect(() => {
-    if (!preset.bridgeTo) return;
+    setFirstCrossing(true);
+    if (!preset.bridgeTo || !review) return;
     store
-      .crossings(preset.bridgeTo)
-      .then((l) => setFirstCrossing(!l.some((c) => !c.back)))
+      .bridgePairChecked(preset.bridgeTo, review.to)
+      .then((ok) => setFirstCrossing(!ok))
       .catch(() => {});
-  }, [preset.bridgeTo]);
+  }, [preset.bridgeTo, review?.to]);
   const [state, setState] = useState<"edit" | "sending" | { txid: string }>("edit");
   const [error, setError] = useState("");
 
@@ -1732,7 +1727,7 @@ function Send({ snap, secrets, net, price, reload, preset, onClose, settings }: 
 
   const prepare = () => {
     setError("");
-    if (/^0x[0-9a-fA-F]{40}$/.test(to.trim())) return setError("This is an Ethereum address. To send ETH or wPRL, tap it under Your assets; to move PRL to Ethereum, use the bridge.");
+    if (/^0x[0-9a-fA-F]{40}$/.test(to.trim())) return setError("This is an Ethereum address. To send ETH or WPEARL, tap it under Your assets; to move PRL to Ethereum, use the bridge.");
     if (!snap || !rate) return setError("Still loading your wallet. Try again in a moment.");
     try {
       const value = max ? "max" : prlAmount();
@@ -1760,6 +1755,8 @@ function Send({ snap, secrets, net, price, reload, preset, onClose, settings }: 
         if (!fresh.withinDailyCap) throw new Error("This amount is above what the bridge accepts today. Nothing was sent; try a smaller amount.");
         if (preset.bridgeNet !== undefined && fresh.net !== preset.bridgeNet) throw new Error("The bridge's figures changed since the check. Nothing was sent; go back to Bridge and check again.");
         if ((await store.bridgeDepositAddress(preset.bridgeTo, net)) !== review.to) throw new Error("The bridge now names another deposit address than the one you reviewed. Nothing was sent; go back to Bridge and check again.");
+        // The comparison the user just confirmed is kept for this pair of addresses, and only for it.
+        if (firstCrossing && compared) await store.markBridgePairChecked(preset.bridgeTo, review.to);
       }
       // A bridge deposit is written in "Your crossings" before it leaves (1.0.7): if the answer is lost or the window
       // closes, the payment is still listed and followed. A clear refusal removes it; an unclear answer leaves it marked.
@@ -1794,7 +1791,7 @@ function Send({ snap, secrets, net, price, reload, preset, onClose, settings }: 
           <h2>Sent</h2>
           <p className="muted">
             {preset.bridgeTo
-              ? `${formatPrl(review!.amount)} PRL is on its way to the bridge. wPRL is issued on Ethereum once the payment has enough confirmations (6 up to 1,000 PRL, more for larger amounts). Follow it under Bridge.`
+              ? `${formatPrl(review!.amount)} PRL is on its way to the bridge. WPEARL is issued on Ethereum once the payment has enough confirmations (6 up to 1,000 PRL, more for larger amounts). Follow it under Bridge.`
               : `${formatPrl(review!.amount)} PRL is on its way to ${short(review!.to)}. It confirms in a few minutes.`}
           </p>
         </div>
@@ -1821,6 +1818,9 @@ function Send({ snap, secrets, net, price, reload, preset, onClose, settings }: 
           <Row k="To" v={<Addr value={review.to} className="mono-wrap addr-in" />} />
           <Row k="Network fee" v={`${formatPrl(review.fee)} PRL`} />
           {review.serviceFee > 0n && <Row k={`Keshi fee (${review.serviceLabel})`} v={`${formatPrl(review.serviceFee)} PRL`} />}
+          {/* A bridge deposit (1.0.8): PearlBridge's own fee, and what arrives, on their own lines. */}
+          {preset.bridgeTo && preset.bridgeNet !== undefined && preset.bridgeNet <= review.amount && <Row k="PearlBridge fee" v={`${formatPrl(review.amount - preset.bridgeNet)} PRL, taken from the amount`} />}
+          {preset.bridgeTo && preset.bridgeNet !== undefined && <Row k="You receive on Ethereum" v={`${formatPrl(preset.bridgeNet)} WPEARL`} />}
           <Row k="Total leaving your wallet" v={`${formatPrl(review.amount + review.fee + review.serviceFee)} PRL`} />
           {price && <Row k="Value" v={usd(prlToNumber(review.amount) * price)} />}
           {snap && (() => {
@@ -1832,13 +1832,13 @@ function Send({ snap, secrets, net, price, reload, preset, onClose, settings }: 
         </dl>
         {preset.bridgeTo && !firstCrossing && (
           <p className="hint">
-            This is the PearlBridge deposit address for {short(preset.bridgeTo, 6)}, the one your earlier crossings paid. PearlBridge issued it and Keshi cannot verify it on its own.
+            This is the PearlBridge deposit address for {short(preset.bridgeTo, 6)}, the one you compared with pearlbridge.xyz before. PearlBridge issued it and Keshi cannot verify it on its own.
           </p>
         )}
         {preset.bridgeTo && firstCrossing && (
           <div className="hint warn">
             <p>
-              <b>First crossing to {short(preset.bridgeTo, 6)}.</b> PearlBridge issued this deposit address and Keshi cannot verify it on its own. Open pearlbridge.xyz, enter the same Ethereum address, and compare the deposit address it shows with this one, character by character:
+              <b>Compare this deposit address for {short(preset.bridgeTo, 6)}.</b> PearlBridge issued it and Keshi cannot verify it on its own. Open pearlbridge.xyz, enter the same Ethereum address, and compare the deposit address it shows with this one, character by character:
             </p>
             <p className="addr left mono-wrap">{review.to}</p>
             <div className="actions one">
@@ -1861,7 +1861,7 @@ function Send({ snap, secrets, net, price, reload, preset, onClose, settings }: 
               <input type="checkbox" checked={compared} onChange={(e) => setCompared(e.target.checked)} />
               <span>I compared it on pearlbridge.xyz and it is the same address.</span>
             </label>
-            <p className="small">Start with a small amount. Once a crossing is recorded, Keshi keeps to this address and refuses any other.</p>
+            <p className="small">Start with a small amount. Keshi records that you compared this pair of addresses, keeps to this deposit address and refuses any other; a new one would be compared again.</p>
           </div>
         )}
         {(() => {
@@ -2140,9 +2140,9 @@ function Chart({ points, format, label }: { points: core.Point[] | null; format:
 
 /* ----------------------------------------------------------------- Swap */
 
-const WPRL_META: core.TokenMeta = { address: core.WPRL_CONTRACT, symbol: "wPRL", decimals: 8 };
+const WPRL_META: core.TokenMeta = { address: core.WPRL_CONTRACT, symbol: "WPEARL", decimals: 8 };
 
-// The only token wPRL is swapped with. ETH is plain ether: Keshi wraps and
+// The only token WPEARL is swapped with. ETH is plain ether: Keshi wraps and
 // unwraps it inside the swap, so the user never sees WETH.
 const ETH_META: core.TokenMeta = { address: core.WETH, symbol: "ETH", decimals: 18 };
 
@@ -2159,9 +2159,9 @@ function SmallSwap({ valueUsd, costUsd }: { valueUsd: number | null; costUsd: nu
   );
 }
 
-function Swap({ secrets, net, price: prlUsd, open, settings, saveSettings }: Ctx & { open: (s: Sheet) => void }) {
-  // Keshi swaps wPRL and ETH only: the user sends and receives plain ETH (WETH is handled inside the swap).
-  const [dir, setDir] = useState<"buy" | "sell">("buy"); // buy: wPRL -> ETH, sell: ETH -> wPRL
+function Swap({ secrets, net, snap, price: prlUsd, open, settings, saveSettings }: Ctx & { open: (s: Sheet) => void }) {
+  // Keshi swaps WPEARL and ETH only: the user sends and receives plain ETH (WETH is handled inside the swap).
+  const [dir, setDir] = useState<"buy" | "sell">("buy"); // buy: WPEARL -> ETH, sell: ETH -> WPEARL
   const [showEth, setShowEth] = useState(false);
   const [amount, setAmount] = useState("");
   const [route, setRoute] = useState<core.Route | null>(null);
@@ -2203,7 +2203,7 @@ function Swap({ secrets, net, price: prlUsd, open, settings, saveSettings }: Ctx
     };
   }, [secrets, net.id, hold?.eth]);
   // The first reading of the Ethereum address picks the direction that makes sense:
-  // ETH but no wPRL -> ETH to wPRL. After that the user is in charge.
+  // ETH but no WPEARL -> ETH to WPEARL. After that the user is in charge.
   const aimed = useRef(false);
   useEffect(() => {
     if (!hold || aimed.current) return;
@@ -2305,7 +2305,7 @@ function Swap({ secrets, net, price: prlUsd, open, settings, saveSettings }: Ctx
 
   const received = route ? (fee ? route.amountOut - (route.amountOut * fee.bips) / 10_000n : route.amountOut) : 0n;
   const short_ = give && giveBal !== null && route ? giveBal < route.amountIn : false;
-  // Selling wPRL without (enough of) it: the one moment the bridge is put forward on this screen.
+  // Selling WPEARL without (enough of) it: the one moment the bridge is put forward on this screen.
   const needWprl = !!meta && !!hold && !nothingOnEth && dir === "buy" && (hold.wprl === 0n || (!!route && short_));
 
   return (
@@ -2315,27 +2315,45 @@ function Swap({ secrets, net, price: prlUsd, open, settings, saveSettings }: Ctx
         <div className="grow" />
         <span className="muted small">Uniswap on Ethereum</span>
       </header>
-      <p className="muted small">Swap wPRL and ETH, in both directions.</p>
+      <p className="muted small">Swap WPEARL and ETH, in both directions.</p>
       {!hold && !holdFailed && <p className="muted small">Reading your Ethereum address…</p>}
       {delegate && (
         <p className="hint warn">
-          <b>This Ethereum address delegates to a contract</b> ({short(delegate, 6)}). Keshi never sets this: it was signed elsewhere with the same key, and that contract can move anything held here. Do not send ETH, wPRL or USDT to this address. Move what is on it to a new wallet, then stop using this one on Ethereum.
+          <b>This Ethereum address delegates to a contract</b> ({short(delegate, 6)}). Keshi never sets this: it was signed elsewhere with the same key, and that contract can move anything held here. Do not send ETH, WPEARL or USDT to this address. Move what is on it to a new wallet, then stop using this one on Ethereum.
         </p>
       )}
       {nothingOnEth && (
         <>
           <div className="card start">
-            <strong>Nothing on Ethereum yet</strong>
-            <p className="muted small">Swapping happens on Ethereum. To start, bring some PRL over as wPRL, or receive ETH on your Ethereum address.</p>
+            {/* What is there, said as it is (1.0.8): USDT held without ETH for fees is not "nothing". */}
+            <strong>{hold && hold.usdt > 0n ? "No ETH for fees yet" : "Nothing on Ethereum yet"}</strong>
+            <p className="muted small">
+              {hold && hold.usdt > 0n
+                ? `You hold ${core.formatUnits(hold.usdt, 6, 2)} USDT on your Ethereum address. Any swap needs a little ETH for the Ethereum fee: receive some ETH first, or bring PRL over as WPEARL.`
+                : "Swapping happens on Ethereum. To start, bring some PRL over as WPEARL, or receive ETH on your Ethereum address."}
+            </p>
             <div className="paths">
-              <button className="path" onClick={() => open({ kind: "bridge" })}>
-                <Coin name="PRL" native />
-                <span className="text">
-                  <b>Bridge PRL to wPRL</b>
-                  <small>Uses your PRL. No ETH needed.</small>
-                </span>
-                <Icon name="chevron" />
-              </button>
+              {/* A wallet with no PRL at all has nothing to bridge (1.0.8): the first step is to receive some. */}
+              {snap && snap.balance === 0n && snap.immature === 0n ? (
+                <button className="path" onClick={() => open({ kind: "receive" })}>
+                  <Coin name="PRL" native />
+                  <span className="text">
+                    <b>Receive PRL first</b>
+                    <small>Bridging uses PRL, and this wallet has none yet.</small>
+                  </span>
+                  <Icon name="chevron" />
+                </button>
+              ) : (
+                <button className="path" onClick={() => open({ kind: "bridge" })}>
+                  <Coin name="PRL" native />
+                  <span className="text">
+                    <b>Bridge PRL to WPEARL</b>
+                    {/* PRL that is all still confirming (mining rewards, a payment just received) cannot be bridged yet (1.0.8). */}
+                    <small>{snap && core.spendableTotal(snap) === 0n ? "Your PRL is not spendable yet: it is still confirming." : "Uses your PRL. No ETH needed."}</small>
+                  </span>
+                  <Icon name="chevron" />
+                </button>
+              )}
               <button className={`path${showEth ? " on" : ""}`} onClick={() => setShowEth((v) => !v)}>
                 <Coin name="ETH" native />
                 <span className="text">
@@ -2364,12 +2382,12 @@ function Swap({ secrets, net, price: prlUsd, open, settings, saveSettings }: Ctx
         <>
           {hold && hold.wprl > 0n && dir === "buy" && (
             <p className="status ok">
-              <b>{formatPrl(hold.wprl)} wPRL</b> on your Ethereum address. Ready to swap.
+              <b>{formatPrl(hold.wprl)} WPEARL</b> on your Ethereum address. Ready to swap.
             </p>
           )}
           {hold && hold.wprl === 0n && hold.eth > 0n && dir === "sell" && (
             <p className="status ok">
-              You hold <b>{core.formatEth(hold.eth)} ETH</b> and no wPRL yet, so Keshi starts with ETH to wPRL. Switch any time.
+              You hold <b>{core.formatEth(hold.eth)} ETH</b> and no WPEARL yet, so Keshi starts with ETH to WPEARL. Switch any time.
             </p>
           )}
           <div className="seg">
@@ -2381,7 +2399,7 @@ function Swap({ secrets, net, price: prlUsd, open, settings, saveSettings }: Ctx
                 setRoute(null);
               }}
             >
-              wPRL to {meta.symbol}
+              WPEARL to {meta.symbol}
             </button>
             <button
               className={dir === "sell" ? "on" : ""}
@@ -2391,7 +2409,7 @@ function Swap({ secrets, net, price: prlUsd, open, settings, saveSettings }: Ctx
                 setRoute(null);
               }}
             >
-              {meta.symbol} to wPRL
+              {meta.symbol} to WPEARL
             </button>
           </div>
           <label className="field">
@@ -2415,8 +2433,8 @@ function Swap({ secrets, net, price: prlUsd, open, settings, saveSettings }: Ctx
                   if (!hold) return;
                   setRoute(null);
                   setError("");
-                  // wPRL: all of it (the fee is paid in ETH). ETH: all but what the swap's own fee needs, rounded down.
-                  if (dir === "buy") return hold.wprl > 0n ? setAmount(formatPrl(hold.wprl).replace(/,/g, "")) : setError("You have no wPRL to swap.");
+                  // WPEARL: all of it (the fee is paid in ETH). ETH: all but what the swap's own fee needs, rounded down.
+                  if (dir === "buy") return hold.wprl > 0n ? setAmount(formatPrl(hold.wprl).replace(/,/g, "")) : setError("You have no WPEARL to swap.");
                   const spare = hold.eth - reserve;
                   if (spare <= 0n) return setError(`Keep about ${reserveText} for the Ethereum fee: there is nothing left to swap.`);
                   setAmount(core.formatUnits(spare, 18, 6).replace(/,/g, ""));
@@ -2430,13 +2448,16 @@ function Swap({ secrets, net, price: prlUsd, open, settings, saveSettings }: Ctx
             <dl className="rows">
               <Row k="You receive about" v={`${core.formatUnits(received, get.decimals)} ${get.symbol}`} />
               <Row k="You give" v={`${core.formatUnits(route.amountIn, give!.decimals)} ${give!.symbol}`} />
+              {/* Each cost on its own line (1.0.8): Keshi's, Uniswap's, Ethereum's. */}
+              <Row k={fee ? `Keshi fee (${fee.label})` : "Keshi fee"} v={fee ? `${core.formatUnits((route.amountOut * fee.bips) / 10_000n, get.decimals)} ${get.symbol}, taken from what you receive` : "None"} />
+              <Row k="Uniswap pool fee" v="In the price, paid to Uniswap's liquidity providers" />
               <Row k="Ethereum fee" v={costUsd ? `about ${usd(costUsd)}, paid in ETH` : "Paid in ETH"} />
               {hold && (() => {
                 const wprlAfter = dir === "buy" ? hold.wprl - route.amountIn : hold.wprl + received;
                 const ethAfter = dir === "buy" ? hold.eth + received : hold.eth - route.amountIn;
                 return (
                   <>
-                    <Row k="Your wPRL after" v={<After from={`${formatPrl(hold.wprl, 4)} wPRL`} to={`${formatPrl(wprlAfter < 0n ? 0n : wprlAfter, 4)} wPRL`} about={dir === "sell"} />} />
+                    <Row k="Your WPEARL after" v={<After from={`${formatPrl(hold.wprl, 4)} WPEARL`} to={`${formatPrl(wprlAfter < 0n ? 0n : wprlAfter, 4)} WPEARL`} about={dir === "sell"} />} />
                     <Row k="Your ETH after" v={<After from={`${fmtEth(hold.eth)} ETH`} to={`${fmtEth(ethAfter < 0n ? 0n : ethAfter)} ETH, minus the fee`} about />} />
                   </>
                 );
@@ -2450,16 +2471,16 @@ function Swap({ secrets, net, price: prlUsd, open, settings, saveSettings }: Ctx
               <p>
                 {hold!.wprl === 0n ? (
                   <>
-                    <b>You have no wPRL yet.</b> wPRL is your PRL on Ethereum: the bridge turns PRL into wPRL, and needs no ETH.
+                    <b>You have no WPEARL yet.</b> WPEARL is your PRL on Ethereum: the bridge turns PRL into WPEARL, and needs no ETH.
                   </>
                 ) : (
                   <>
-                    <b>You have {formatPrl(hold!.wprl)} wPRL.</b> For more, turn PRL into wPRL with the bridge first.
+                    <b>You have {formatPrl(hold!.wprl)} WPEARL.</b> For more, turn PRL into WPEARL with the bridge first.
                   </>
                 )}
               </p>
               <button className="btn primary" onClick={() => open({ kind: "bridge" })}>
-                Bridge PRL to wPRL
+                Bridge PRL to WPEARL
               </button>
             </div>
           )}
@@ -2511,7 +2532,7 @@ function Swap({ secrets, net, price: prlUsd, open, settings, saveSettings }: Ctx
       {!meta && error && <p className="error" role="alert">{error}</p>}
       {net.id === "mainnet" && !nothingOnEth && !needWprl && (
         <button className="btn ghost" onClick={() => open({ kind: "bridge" })}>
-          Bridge PRL and wPRL
+          Bridge PRL and WPEARL
         </button>
       )}
     </>
@@ -2709,7 +2730,7 @@ const VENUE: Record<Venue, { name: string; how: string; site?: string }> = {
   uniswap: { name: "Uniswap", how: "No account needed. Pays in ETH on Ethereum." },
 };
 
-/** What a wPRL sale on Uniswap pays out (1.0.7): ETH, or USDT for those who want dollars. */
+/** What a WPEARL sale on Uniswap pays out (1.0.7): ETH, or USDT for those who want dollars. */
 type UniOut = "eth" | "usdt";
 const UNI_OUT: Record<UniOut, { token: string; decimals: number; label: string }> = {
   eth: { token: core.WETH, decimals: 18, label: "ETH" },
@@ -2724,7 +2745,7 @@ function TradeSheet({ side, secrets, setSecrets, net, snap, price, reload, open,
   const [prices, setPrices] = useState<Partial<Record<Venue, number>>>({});
   /** Venues whose order book cannot fill the amount: how much they can take. */
   const [thin, setThin] = useState<Partial<Record<Venue, number>>>({});
-  // Uniswap trades in ETH: buying is an exact amount of wPRL paid in ETH, selling is wPRL turned into ETH.
+  // Uniswap trades in ETH: buying is an exact amount of WPEARL paid in ETH, selling is WPEARL turned into ETH.
   const [uniBuy, setUniBuy] = useState<core.EthBuy | null>(null);
   const [uniSell, setUniSell] = useState<core.Route | null>(null);
   // Selling on Uniswap pays out ETH or USDT (1.0.7). Buying stays in ETH.
@@ -2845,7 +2866,7 @@ function TradeSheet({ side, secrets, setSecrets, net, snap, price, reload, open,
         if (last !== UNI_OUT[uniOut].token.toLowerCase()) throw new Error("The price is being read again for your choice. Try again in a moment.");
         await store.swap(secrets, uniSell!, setStep, uniOut === "eth");
       }
-      setDone(side === "sell" ? `Sold ${formatPrl(uniSell!.amountIn)} wPRL for about ${uniGets}. The ${UNI_OUT[uniOut].label} is on your Ethereum address.` : `Bought ${uniGets}. Use Bridge to bring it to Pearl as PRL.`);
+      setDone(side === "sell" ? `Sold ${formatPrl(uniSell!.amountIn)} WPEARL for about ${uniGets}. The ${UNI_OUT[uniOut].label} is on your Ethereum address.` : `Bought ${uniGets}. Use Bridge to bring it to Pearl as PRL.`);
     } catch (e) {
       setError(errText(e));
     } finally {
@@ -2865,7 +2886,7 @@ function TradeSheet({ side, secrets, setSecrets, net, snap, price, reload, open,
 
   const verb = side === "buy" ? "Buy" : "Sell";
   const total = (v: Venue) => (prices[v] ? prices[v]! * qty : 0);
-  // Selling: what the user can actually sell. PRL in Keshi goes anywhere; wPRL on Ethereum only to Uniswap.
+  // Selling: what the user can actually sell. PRL in Keshi goes anywhere; WPEARL on Ethereum only to Uniswap.
   const prlHave = snap ? core.spendableTotal(snap) : null;
   const wprlHave = hold?.wprl ?? 0n;
   const sellable = prlHave === null ? null : prlHave + wprlHave;
@@ -2889,7 +2910,7 @@ function TradeSheet({ side, secrets, setSecrets, net, snap, price, reload, open,
       ? outUsdt
         ? `${core.formatUnits(sellGetsWei, 6, 2)} USDT`
         : `${core.formatEth(sellGetsWei, 4)} ETH${sellGetsUsd}`
-      : formatPrl(uniBuy!.wprl - (uniBuy!.wprl * (uniFee?.bips ?? 0n)) / 10_000n) + " wPRL"
+      : formatPrl(uniBuy!.wprl - (uniBuy!.wprl * (uniFee?.bips ?? 0n)) / 10_000n) + " WPEARL"
     : "";
 
   return (
@@ -2922,10 +2943,10 @@ function TradeSheet({ side, secrets, setSecrets, net, snap, price, reload, open,
           )}
         </span>
       </label>
-      {side === "sell" && wprlHave > 0n && <p className="muted small">You also have {formatPrl(wprlHave)} wPRL on Ethereum. It can be sold on Uniswap without the bridge.</p>}
+      {side === "sell" && wprlHave > 0n && <p className="muted small">You also have {formatPrl(wprlHave)} WPEARL on Ethereum. It can be sold on Uniswap without the bridge.</p>}
       {tooMuch && (
         <p className="error" role="alert">
-          You have {formatPrl(prlHave!)} PRL{wprlHave > 0n ? ` and ${formatPrl(wprlHave)} wPRL` : ""}. Enter {formatPrl(sellable!)} or less.
+          You have {formatPrl(prlHave!)} PRL{wprlHave > 0n ? ` and ${formatPrl(wprlHave)} WPEARL` : ""}. Enter {formatPrl(sellable!)} or less.
         </p>
       )}
 
@@ -2987,7 +3008,7 @@ function TradeSheet({ side, secrets, setSecrets, net, snap, price, reload, open,
               </a>
               {prlHave !== null && grains! > prlHave ? (
                 <p className="hint">
-                  Only PRL in your Keshi wallet can be sent to {VENUE[chosen].name}: you have {formatPrl(prlHave)} PRL. Sell {formatPrl(prlHave)} or less there{wprlHave > 0n ? ", or sell your wPRL on Uniswap" : ""}.
+                  Only PRL in your Keshi wallet can be sent to {VENUE[chosen].name}: you have {formatPrl(prlHave)} PRL. Sell {formatPrl(prlHave)} or less there{wprlHave > 0n ? ", or sell your WPEARL on Uniswap" : ""}.
                 </p>
               ) : (
                 <button
@@ -3018,20 +3039,20 @@ function TradeSheet({ side, secrets, setSecrets, net, snap, price, reload, open,
       {qty > 0 && chosen === "uniswap" && uni && (
         <div className="card">
           <p className="muted small">
-            On your Ethereum address: {hold ? `${formatPrl(hold.wprl)} wPRL, ${core.formatEth(hold.eth)} ETH` : "reading balances…"}
+            On your Ethereum address: {hold ? `${formatPrl(hold.wprl)} WPEARL, ${core.formatEth(hold.eth)} ETH` : "reading balances…"}
           </p>
           {/* The same card whatever the amount: what is missing, if anything, then the action with its price. */}
           {side === "sell" && hold && uniSell && hold.wprl < uniSell.amountIn && (
             <>
               <p className="hint">
-                You hold {formatPrl(hold.wprl)} wPRL. Turn <b>{formatPrl(uniSell.amountIn - hold.wprl)} PRL</b> into wPRL with the bridge first (PRL on Ethereum, one for one, minus the bridge's fee; no ETH needed), then come back and sell.
+                You hold {formatPrl(hold.wprl)} WPEARL. Turn <b>{formatPrl(uniSell.amountIn - hold.wprl)} PRL</b> into WPEARL with the bridge first (PRL on Ethereum, one for one, minus the bridge's fee; no ETH needed), then come back and sell.
               </p>
               <button className="btn primary" onClick={() => open({ kind: "bridge", amount: fmtMax(uniSell.amountIn - hold.wprl) })}>
-                Bridge {formatPrl(uniSell.amountIn - hold.wprl)} PRL to wPRL
+                Bridge {formatPrl(uniSell.amountIn - hold.wprl)} PRL to WPEARL
               </button>
               {hold.wprl > 0n && (
                 <button className="btn" onClick={() => setAmount(fmtMax(hold.wprl))}>
-                  Sell the {formatPrl(hold.wprl)} wPRL I already have
+                  Sell the {formatPrl(hold.wprl)} WPEARL I already have
                 </button>
               )}
             </>
@@ -3049,11 +3070,11 @@ function TradeSheet({ side, secrets, setSecrets, net, snap, price, reload, open,
           )}
           <SmallSwap valueUsd={uniValueUsd} costUsd={uniCost} />
           <button className={`btn ${side}`} disabled={busy || quoteStale || !hold || hold.eth === 0n || (side === "buy" ? hold.eth < ethBuyNeed : hold.wprl < uniSell!.amountIn)} onClick={swapUni}>
-            {busy ? "Working…" : side === "sell" ? `Sell ${formatPrl(uniSell!.amountIn)} wPRL for about ${uniGets}` : `Buy ${uniGets} for about ${core.formatEth(uniBuy!.eth, 4)} ETH${inUsd(uniBuy!.eth)}`}
+            {busy ? "Working…" : side === "sell" ? `Sell ${formatPrl(uniSell!.amountIn)} WPEARL for about ${uniGets}` : `Buy ${uniGets} for about ${core.formatEth(uniBuy!.eth, 4)} ETH${inUsd(uniBuy!.eth)}`}
           </button>
           <p className="muted small">
             {uniFee ? `Price includes a ${uniFee.label} Keshi fee. ` : ""}
-            The swap is cancelled if the price moves more than 1% against you, or if it is not confirmed within 20 minutes. {uniCost ? `Ethereum fee: about ${usd(uniCost)}, paid in ETH. ` : ""}{side === "buy" ? "Any ETH not needed comes straight back to you. Afterwards, Bridge turns the wPRL into PRL." : `The ${UNI_OUT[uniOut].label} arrives on your Ethereum address.`}
+            The swap is cancelled if the price moves more than 1% against you, or if it is not confirmed within 20 minutes. {uniCost ? `Ethereum fee: about ${usd(uniCost)}, paid in ETH. ` : ""}{side === "buy" ? "Any ETH not needed comes straight back to you. Afterwards, Bridge turns the WPEARL into PRL." : `The ${UNI_OUT[uniOut].label} arrives on your Ethereum address.`}
           </p>
         </div>
       )}
@@ -3062,7 +3083,7 @@ function TradeSheet({ side, secrets, setSecrets, net, snap, price, reload, open,
       {done && <p className="ok">{done}</p>}
       {done && side === "buy" && chosen === "uniswap" && (
         <button className="btn" onClick={() => open({ kind: "bridge" })}>
-          Bridge wPRL to PRL
+          Bridge WPEARL to PRL
         </button>
       )}
       </>)}
@@ -3528,7 +3549,7 @@ function Tokens(props: Ctx & { prlUsd: number | null; onClose: () => void }) {
 
 const PHASE: Record<core.CrossingStatus["phase"], string> = {
   pending: "On its way",
-  done: "wPRL issued",
+  done: "WPEARL issued",
   refunded: "Refunded",
   failed: "Failed",
   review: "Held for review by the bridge",
@@ -3538,7 +3559,7 @@ const PHASE: Record<core.CrossingStatus["phase"], string> = {
 /** The bridge form as last checked (1.0.7), kept 15 minutes so that leaving Keshi to compare an address does not lose it. */
 const BRIDGE_DRAFT = "bridgeDraft";
 const BRIDGE_DRAFT_MS = 15 * 60_000;
-/** A PRL or wPRL amount as the exact text an amount field takes: every decimal, no thousands separator. */
+/** A PRL or WPEARL amount as the exact text an amount field takes: every decimal, no thousands separator. */
 const exactPrl = (v: bigint) => formatPrl(v).replace(/,/g, "");
 
 function BridgeSheet({ secrets, net, snap, open, reload, onClose, preset, presetDir, settings, saveSettings }: Ctx & { open: (s: Sheet) => void; onClose: () => void; preset?: string; presetDir?: "back" }) {
@@ -3547,7 +3568,7 @@ function BridgeSheet({ secrets, net, snap, open, reload, onClose, preset, preset
   /** Whether the Ethereum destination is a smart contract (null: not checked yet). A contract needs an explicit go-ahead. */
   const [destContract, setDestContract] = useState<boolean | null>(null);
   const [contractAck, setContractAck] = useState(false);
-  // Opened from a finished USDT purchase (1.0.7), the bridge starts on the way home: wPRL back to PRL.
+  // Opened from a finished USDT purchase (1.0.7), the bridge starts on the way home: WPEARL back to PRL.
   const [dir, setDir] = useState<"out" | "back">(presetDir ?? "out");
   const [eth, setEth] = useState(own);
   const [amount, setAmount] = useState(preset ?? "");
@@ -3584,7 +3605,8 @@ function BridgeSheet({ secrets, net, snap, open, reload, onClose, preset, preset
   const [sellAfter, setSellAfter] = useState(false);
   const [sale, setSale] = useState<{ eth: bigint | null; usd: number | null; usdt: bigint | null } | "none" | null>(null);
   const [swapNeed, setSwapNeed] = useState<bigint | null>(null);
-  const [issued, setIssued] = useState<Record<string, bigint>>({});
+  // What Keshi itself proved about each crossing the bridge reports as done (1.0.8), as stored or just found.
+  const [proofs, setProofs] = useState<Record<string, { proof?: store.Crossing["proof"]; clash?: boolean }>>({});
   const hidden = !!settings.hideBalance;
   const status_ = useRef(status);
   status_.current = status;
@@ -3598,14 +3620,28 @@ function BridgeSheet({ secrets, net, snap, open, reload, onClose, preset, preset
       .crossings(own)
       .then((l) => {
         setList(l);
+        setProofs((m) => ({ ...Object.fromEntries(l.filter((c) => c.proof).map((c) => [c.txid, { proof: c.proof }])), ...m }));
         const b = new core.Bridge();
         const idx = new core.Indexer(net);
+        const mine = snap?.addresses.map((a) => a.address) ?? [];
         return Promise.allSettled(
           l.slice(0, 8).flatMap((c) => {
-            // A crossing that reached its end is not asked about again. One held for review, or in a state Keshi does not know, is.
+            // Proven and final (1.0.8): nothing more can happen to it, and nobody is asked again.
+            if (c.proof?.final) return [];
+            // A crossing that reached its end is not asked about again, unless its arrival is still to be proven on the
+            // chain. One held for review, or in a state Keshi does not know, is.
             const known = status_.current[c.txid];
-            if (known && core.isFinal(known.phase)) return [];
-            const asks: Promise<unknown>[] = [(c.back ? b.backStatus(c.txid) : b.status(c.txid)).then((s) => setStatus((m) => ({ ...m, [c.txid]: s })))];
+            if (known && core.isFinal(known.phase) && known.phase !== "done") return [];
+            const asks: Promise<unknown>[] = [
+              (known?.phase === "done" ? Promise.resolve(known) : c.back ? b.backStatus(c.txid) : b.status(c.txid)).then(async (s) => {
+                setStatus((m) => ({ ...m, [c.txid]: s }));
+                // The bridge's "done" is its word: the arrival is checked on the destination chain itself (1.0.8).
+                if (s.phase === "done") {
+                  const r = await store.proveCrossing(c, s, mine);
+                  if (r.proof || r.clash) setProofs((m) => ({ ...m, [c.txid]: r }));
+                }
+              }),
+            ];
             // How far Pearl is with the payment itself: its confirmations, from Pearl's indexer.
             if (!c.back) asks.push(idx.tx(c.txid).then((t) => typeof t.confirmations === "number" && t.confirmations >= 0 && setConfs((m) => ({ ...m, [c.txid]: t.confirmations }))));
             return asks;
@@ -3614,9 +3650,9 @@ function BridgeSheet({ secrets, net, snap, open, reload, onClose, preset, preset
       })
       .catch(() => {})
       .finally(() => (round.current = false));
-  }, [own, net.id]);
+  }, [own, net.id, snap?.addresses.length]);
   // While a crossing has not reached its end and this screen is open, read again every 30 seconds.
-  const waiting = list.slice(0, 8).some((c) => !status[c.txid] || !core.isFinal(status[c.txid]!.phase));
+  const waiting = list.slice(0, 8).some((c) => !c.proof?.final && !proofs[c.txid]?.proof?.final && !proofs[c.txid]?.clash && (!status[c.txid] || !core.isFinal(status[c.txid]!.phase) || status[c.txid]!.phase === "done"));
   useEffect(() => {
     if (!waiting || net.id !== "mainnet") return;
     const t = setInterval(loadList, 30_000);
@@ -3634,7 +3670,7 @@ function BridgeSheet({ secrets, net, snap, open, reload, onClose, preset, preset
     core.bridgeBackEthNeeded(new core.EthRpc()).then(setEthNeed);
   }, []);
   const bridgeService = core.serviceFor(net, "bridge");
-  // Sending wPRL back takes two Ethereum transactions, paid in ETH from the Ethereum address in Keshi.
+  // Sending WPEARL back takes two Ethereum transactions, paid in ETH from the Ethereum address in Keshi.
   const needEth = ethNeed ?? core.MIN_ETH_FOR_FEES;
   const shortOfEth = !!hold && hold.eth < needEth;
   const ethText = `${core.formatEth(needEth + 99_999_999_999_999n, 4)} ETH`;
@@ -3666,13 +3702,13 @@ function BridgeSheet({ secrets, net, snap, open, reload, onClose, preset, preset
   }, [dir, amount, eth, secrets]);
   const stillSame = () => !!checked && checked.dir === dir && checked.amount === amount && checked.eth === eth.trim();
   // Max (1.0.7). To Ethereum: everything spendable, less Keshi's fee and the Pearl network fee at the fastest speed, so the
-  // payment fits whichever speed is picked next. Back to Pearl: all the wPRL (its fees are paid in ETH).
+  // payment fits whichever speed is picked next. Back to Pearl: all the WPEARL (its fees are paid in ETH).
   const [maxing, setMaxing] = useState(false);
   const useMax = async () => {
     reset();
     if (dir === "back") {
       if (!hold) return setError("Still reading your Ethereum address. Try again in a moment.");
-      if (hold.wprl <= 0n) return setError("You have no wPRL on your Ethereum address.");
+      if (hold.wprl <= 0n) return setError("You have no WPEARL on your Ethereum address.");
       return setAmount(exactPrl(hold.wprl));
     }
     if (!snap) return setError("Still loading your wallet. Try again in a moment.");
@@ -3700,11 +3736,11 @@ function BridgeSheet({ secrets, net, snap, open, reload, onClose, preset, preset
     try {
       if (dir === "out") {
         const dest = eth.trim();
-        if (!core.isEthAddress(dest)) throw new Error("Enter the Ethereum address that should receive the wPRL (it starts with 0x)");
+        if (!core.isEthAddress(dest)) throw new Error("Enter the Ethereum address that should receive the WPEARL (it starts with 0x)");
         // The same recipient checks as an Ethereum send: the zero address, a known contract, a checksum typo.
         const problem = core.ethRecipientProblem(dest, "", await store.ethTokens().catch(() => []));
         if (problem) throw new Error(problem);
-        // A smart contract may have no way to move wPRL out: say so, and ask before going on.
+        // A smart contract may have no way to move WPEARL out: say so, and ask before going on.
         const contract = await new core.EthRpc().isContract(dest).catch(() => null);
         setDestContract(contract);
         if (contract === null) throw new Error("Keshi could not check this Ethereum address with the network just now. Try again in a moment.");
@@ -3724,7 +3760,7 @@ function BridgeSheet({ secrets, net, snap, open, reload, onClose, preset, preset
         setQuote(q);
         setChecked(form);
       } else {
-        if (hold && value > hold.wprl) throw new Error(`You have ${formatPrl(hold.wprl)} wPRL on your Ethereum address. Enter ${formatPrl(hold.wprl)} or less.`);
+        if (hold && value > hold.wprl) throw new Error(`You have ${formatPrl(hold.wprl)} WPEARL on your Ethereum address. Enter ${formatPrl(hold.wprl)} or less.`);
         const q = await new core.Bridge().quoteBack(value, mine);
         if (q.paused) throw new Error("The bridge is paused right now. Try again later.");
         if (!q.withinDailyCap) throw new Error("This amount is above what the bridge accepts today. Try a smaller amount.");
@@ -3792,7 +3828,7 @@ function BridgeSheet({ secrets, net, snap, open, reload, onClose, preset, preset
         return setError("The amount changed while the bridge was being asked. Nothing was sent; check again.");
       }
       await store.bridgeBack(secrets, backQuote.amount, mine, setStep);
-      setDone(`${formatPrl(backQuote.amount)} wPRL sent to the bridge. ${formatPrl(backQuote.net)} PRL will arrive on your Pearl address once Ethereum confirms it.`);
+      setDone(`${formatPrl(backQuote.amount)} WPEARL sent to the bridge. ${formatPrl(backQuote.net)} PRL will arrive on your Pearl address once Ethereum confirms it.`);
       setBackQuote(null);
       setAmount("");
       loadList();
@@ -3806,7 +3842,7 @@ function BridgeSheet({ secrets, net, snap, open, reload, onClose, preset, preset
     }
   };
 
-  // "Sell it when it arrives": what the wPRL of this crossing would fetch on Uniswap right now, Keshi's swap fee taken.
+  // "Sell it when it arrives": what the WPEARL of this crossing would fetch on Uniswap right now, Keshi's swap fee taken.
   const toOwn = eth.trim().toLowerCase() === own.toLowerCase();
   const saleAsked = useRef(0);
   useEffect(() => {
@@ -3833,20 +3869,13 @@ function BridgeSheet({ secrets, net, snap, open, reload, onClose, preset, preset
   const saleNeed = swapNeed ?? core.MIN_SWAP_ETH;
   const saleEthText = `${core.formatEth(saleNeed + 99_999_999_999_999n, 4)} ETH`;
   // The crossing asked to be sold on arrival. The bridge's word is not enough: the sale is offered for what Ethereum
-  // itself shows this crossing issued to this address (the wPRL Transfer in the transaction the bridge names), and
-  // never for more than that, than the quote's net amount, or than what is held. Without that proof, no card: wPRL
+  // itself shows this crossing issued to this address (the WPEARL Transfer in the transaction the bridge names), and
+  // never for more than that, than the quote's net amount, or than what is held. Without that proof, no card: WPEARL
   // already held can still be sold from the Sell screen, as what it is.
   const toSell = list.find((c) => !c.back && status[c.txid]?.phase === "done" && Date.now() - c.at < 3 * 86400_000 && c.eth.toLowerCase() === own.toLowerCase());
-  const mintTx = toSell ? status[toSell.txid]?.ethTx : undefined;
-  useEffect(() => {
-    if (!toSell || !mintTx || issued[toSell.txid] !== undefined) return;
-    const id = toSell.txid;
-    new core.EthRpc()
-      .tokenDelivered(mintTx, core.WPRL_CONTRACT, own)
-      .then((v) => v !== null && v > 0n && setIssued((m) => ({ ...m, [id]: v })))
-      .catch(() => {});
-  }, [toSell?.txid, mintTx, own]);
-  const proven = toSell ? issued[toSell.txid] : undefined;
+  // Proven by proveCrossing (1.0.8): the WPEARL Transfer to this address in the transaction the bridge names, a
+  // transaction that is the proof of no other crossing.
+  const proven = toSell ? (proofs[toSell.txid]?.proof ?? toSell.proof)?.amount : undefined;
   const least = (...v: bigint[]) => v.reduce((a, b) => (b < a ? b : a));
   const sellNow = toSell && proven && hold && hold.wprl > 0n ? least(hold.wprl, proven, toSell.net ?? toSell.amount) : 0n;
 
@@ -3870,7 +3899,7 @@ function BridgeSheet({ secrets, net, snap, open, reload, onClose, preset, preset
             reset();
           }}
         >
-          PRL to wPRL
+          PRL to WPEARL
           <small>Pearl to Ethereum</small>
         </button>
         <button
@@ -3881,7 +3910,7 @@ function BridgeSheet({ secrets, net, snap, open, reload, onClose, preset, preset
             reset();
           }}
         >
-          wPRL to PRL
+          WPEARL to PRL
           <small>Ethereum to Pearl</small>
         </button>
       </div>
@@ -3889,7 +3918,7 @@ function BridgeSheet({ secrets, net, snap, open, reload, onClose, preset, preset
       <label className="field">
         <span>
           Amount{" "}
-          <em>{dir === "out" ? (snap ? `${formatPrl(core.spendableTotal(snap))} PRL available` : "") : hold ? `${formatPrl(hold.wprl)} wPRL available` : ""}</em>
+          <em>{dir === "out" ? (snap ? `${formatPrl(core.spendableTotal(snap))} PRL available` : "") : hold ? `${formatPrl(hold.wprl)} WPEARL available` : ""}</em>
         </span>
         <div className="with-btn">
           <input
@@ -3910,7 +3939,7 @@ function BridgeSheet({ secrets, net, snap, open, reload, onClose, preset, preset
       {dir === "out" && (
         <label className="field">
           <span>
-            Receive the wPRL on <em>{eth.trim().toLowerCase() === own.toLowerCase() ? "your Ethereum address in Keshi" : "another address"}</em>
+            Receive the WPEARL on <em>{eth.trim().toLowerCase() === own.toLowerCase() ? "your Ethereum address in Keshi" : "another address"}</em>
           </span>
           <input
             placeholder="0x…"
@@ -3932,8 +3961,11 @@ function BridgeSheet({ secrets, net, snap, open, reload, onClose, preset, preset
           <>
             <dl className="rows">
               <Row k="You pay" v={`${formatPrl(quote.amount + keshiFee)} PRL`} />
-              <Row k="You receive on Ethereum" v={`${formatPrl(quote.net)} wPRL`} />
-              <Row k="Fees" v={fees > 0n ? `${formatPrl(fees)} PRL, no ETH needed` : "None, no ETH needed"} />
+              <Row k="You receive on Ethereum" v={`${formatPrl(quote.net)} WPEARL`} />
+              {/* Each fee on its own line (1.0.8): who takes what. */}
+              <Row k="PearlBridge fee" v={quote.fee > 0n ? `${formatPrl(quote.fee)} PRL, taken from the amount` : "None"} />
+              <Row k={bridgeService ? `Keshi fee (${bridgeService.label})` : "Keshi fee"} v={keshiFee > 0n ? `${formatPrl(keshiFee)} PRL, paid on top` : "None"} />
+              <Row k="Pearl network fee" v="A fraction of a PRL, shown before you send. No ETH needed" />
               <Row k="Arrives after" v={quote.slow ? `${quote.confirmations} confirmations, then a ${quote.delaySeconds >= 5400 ? `${Math.round(quote.delaySeconds / 3600)}-hour` : `${Math.max(1, Math.round(quote.delaySeconds / 60))}-minute`} safety delay` : `${quote.confirmations} confirmations on Pearl`} />
             </dl>
             {share >= 20 && (
@@ -3959,10 +3991,10 @@ function BridgeSheet({ secrets, net, snap, open, reload, onClose, preset, preset
                 </dl>
                 {hold && hold.eth < saleNeed && (
                   <p className="hint warn">
-                    The sale is an Ethereum transaction, paid in ETH: your Ethereum address holds {core.formatEth(hold.eth, 4)} ETH. Send about {saleEthText} to it before you sell; until then the wPRL simply waits there.
+                    The sale is an Ethereum transaction, paid in ETH: your Ethereum address holds {core.formatEth(hold.eth, 4)} ETH. Send about {saleEthText} to it before you sell; until then the WPEARL simply waits there.
                   </p>
                 )}
-                <p className="muted small">An estimate at this minute's price, Keshi's swap fee included. Nothing is sold now: once the wPRL is there, this screen offers to sell it, at the price of that moment.</p>
+                <p className="muted small">An estimate at this minute's price, Keshi's swap fee included. Nothing is sold now: once the WPEARL is there, this screen offers to sell it, at the price of that moment.</p>
               </details>
             )}
           </>
@@ -3971,8 +4003,10 @@ function BridgeSheet({ secrets, net, snap, open, reload, onClose, preset, preset
       {backQuote && dir === "back" && (
         <dl className="rows">
           <Row k="You receive on Pearl" v={`${formatPrl(backQuote.net)} PRL`} />
-          <Row k="Fees" v={backQuote.fee > 0n ? `${formatPrl(backQuote.fee)} wPRL, plus up to about ${ethText} in Ethereum fees` : `up to about ${ethText}, paid in ETH`} />
-          {hold && <Row k="Your wPRL after" v={<After from={`${formatPrl(hold.wprl, 4)} wPRL`} to={`${formatPrl(hold.wprl - backQuote.amount < 0n ? 0n : hold.wprl - backQuote.amount, 4)} wPRL`} />} />}
+          <Row k="PearlBridge fee" v={backQuote.fee > 0n ? `${formatPrl(backQuote.fee)} WPEARL, taken from the amount` : "None"} />
+          <Row k="Keshi fee" v="None on the way back" />
+          <Row k="Ethereum fees" v={`up to about ${ethText}, paid in ETH`} />
+          {hold && <Row k="Your WPEARL after" v={<After from={`${formatPrl(hold.wprl, 4)} WPEARL`} to={`${formatPrl(hold.wprl - backQuote.amount < 0n ? 0n : hold.wprl - backQuote.amount, 4)} WPEARL`} />} />}
           {snap && <Row k="Your PRL after" v={<After from={`${formatPrl(snap.balance, 4)} PRL`} to={`${formatPrl(snap.balance + backQuote.net, 4)} PRL`} about />} />}
         </dl>
       )}
@@ -3982,7 +4016,7 @@ function BridgeSheet({ secrets, net, snap, open, reload, onClose, preset, preset
           shown
           lead={
             <>
-              Sending wPRL back takes two Ethereum transactions, paid in ETH. Send about <b>{ethText}</b> to your Ethereum address first. You have {core.formatEth(hold!.eth)} ETH.
+              Sending WPEARL back takes two Ethereum transactions, paid in ETH. Send about <b>{ethText}</b> to your Ethereum address first. You have {core.formatEth(hold!.eth)} ETH.
             </>
           }
         />
@@ -3999,8 +4033,8 @@ function BridgeSheet({ secrets, net, snap, open, reload, onClose, preset, preset
         <label className="check">
           <input type="checkbox" checked={contractAck} onChange={(e) => setContractAck(e.target.checked)} />
           <span>
-            {short(eth.trim(), 6)} is a smart contract, not a wallet. Many contracts have no way to move wPRL out, and an exchange deposit contract may not credit it. I checked that this
-            contract can receive wPRL.
+            {short(eth.trim(), 6)} is a smart contract, not a wallet. Many contracts have no way to move WPEARL out, and an exchange deposit contract may not credit it. I checked that this
+            contract can receive WPEARL.
           </span>
         </label>
       )}
@@ -4021,14 +4055,14 @@ function BridgeSheet({ secrets, net, snap, open, reload, onClose, preset, preset
       )}
       {dir === "back" && backQuote && (
         <button className="btn primary" disabled={busy || !hold || shortOfEth} onClick={goBack}>
-          {busy ? "Working…" : `Send ${formatPrl(backQuote.amount)} wPRL back`}
+          {busy ? "Working…" : `Send ${formatPrl(backQuote.amount)} WPEARL back`}
         </button>
       )}
 
       {sellNow > 0n && (
         <div className="card">
           <p>
-            <b>Your wPRL arrived:</b> {formatPrl(sellNow)} wPRL, checked on Ethereum.
+            <b>Your WPEARL arrived:</b> {formatPrl(sellNow)} WPEARL, checked on Ethereum.
           </p>
           <button className="btn" onClick={() => open({ kind: "trade", side: "sell", amount: formatPrl(sellNow).replace(/,/g, ""), venue: "uniswap", out: "usdt" })}>
             Sell it for USDT on Uniswap
@@ -4049,14 +4083,22 @@ function BridgeSheet({ secrets, net, snap, open, reload, onClose, preset, preset
               return (
                 <li key={c.txid}>
                   <span className="main">
-                    <span>{c.back ? `${hidden ? "•••" : formatPrl(c.amount, 4)} wPRL back to PRL` : `${hidden ? "•••" : formatPrl(c.amount, 4)} PRL to ${short(c.eth, 4)}`}</span>
+                    <span>{c.back ? `${hidden ? "•••" : formatPrl(c.amount, 4)} WPEARL back to PRL` : `${hidden ? "•••" : formatPrl(c.amount, 4)} PRL to ${short(c.eth, 4)}`}</span>
                     {(() => {
                       // On its way to Ethereum: where Pearl's confirmations stand, and about how long is left.
                       const n = confs[c.txid];
                       const p = !c.back && s?.phase === "pending" && n !== undefined ? core.crossingProgress(n, c.need ?? 0, c.delay ?? 0, core.TARGET_BLOCK_SECONDS) : null;
                       // Written down before it left, and the network's answer was lost: not shown as on its way.
                       if (c.unsure && s?.phase !== "done" && s?.phase !== "pending") return <small>Keshi could not confirm this payment went out. Check Activity before sending again.</small>;
-                      if (!p) return <small>{s ? (s.phase === "done" ? (c.back ? "PRL released" : "wPRL issued") : PHASE[s.phase]) : "Checking…"}{s?.detail ? `: ${s.detail}` : ""}</small>;
+                      // Done (1.0.8): what Keshi checked on the destination chain, apart from what the bridge reports.
+                      const pr = proofs[c.txid]?.proof ?? c.proof;
+                      if (pr) {
+                        const what = c.back ? (hidden ? "PRL released, checked on Pearl" : `PRL released: ${formatPrl(pr.amount, 4)} PRL, checked on Pearl`) : hidden ? "WPEARL issued, checked on Ethereum" : `WPEARL issued: ${formatPrl(pr.amount, 4)} WPEARL, checked on Ethereum`;
+                        return <small>{what}{pr.final ? ", final" : ", not final yet"}</small>;
+                      }
+                      if (s?.phase === "done" && proofs[c.txid]?.clash) return <small className="down">PearlBridge reports it done, but names a transaction that is already the proof of another crossing. Check it on PearlBridge.</small>;
+                      if (s?.phase === "done") return <small>{c.back ? "PRL released, as PearlBridge reports it. Keshi is checking it on Pearl." : "WPEARL issued, as PearlBridge reports it. Keshi is checking it on Ethereum."}</small>;
+                      if (!p) return <small>{s ? PHASE[s.phase] : "Checking…"}{s?.detail ? `: ${s.detail}` : ""}</small>;
                       const count = c.need ? `${p.confirmations} of ${p.need} confirmations` : `${n} confirmation${n === 1 ? "" : "s"}`;
                       const text =
                         p.stage === "confirming"
@@ -4065,7 +4107,7 @@ function BridgeSheet({ secrets, net, snap, open, reload, onClose, preset, preset
                             : count
                           : p.stage === "delay"
                             ? `${count}. Waiting for PearlBridge, which announced a safety delay for this amount`
-                            : `${count}. Waiting for PearlBridge to issue the wPRL`;
+                            : `${count}. Waiting for PearlBridge to issue the WPEARL`;
                       return (
                         <>
                           <small>{text}</small>
@@ -4092,28 +4134,28 @@ function BridgeSheet({ secrets, net, snap, open, reload, onClose, preset, preset
 
       {!(dir === "back" && shortOfEth) && (
         <EthAddressCard address={own}>
-          <p className="muted small">{hold ? (hidden ? "On it: wPRL and ETH amounts are hidden (Settings, Hide amounts)." : `On it: ${formatPrl(hold.wprl)} wPRL and ${core.formatEth(hold.eth)} ETH.`) : "Reading balances…"}</p>
+          <p className="muted small">{hold ? (hidden ? "On it: WPEARL and ETH amounts are hidden (Settings, Hide amounts)." : `On it: ${formatPrl(hold.wprl)} WPEARL and ${core.formatEth(hold.eth)} ETH.`) : "Reading balances…"}</p>
         </EthAddressCard>
       )}
 
       <details className="explain">
         <summary>How the bridge works</summary>
-        <p>wPRL is PRL on Ethereum, one for one. It lets you trade on Uniswap and use Ethereum apps. The bridge is run by PearlBridge, not by Keshi: it holds your PRL for as long as the wPRL exists.</p>
+        <p>WPEARL is PRL on Ethereum, one for one. It lets you trade on Uniswap and use Ethereum apps. The bridge is run by PearlBridge, not by Keshi: it holds your PRL for as long as the WPEARL exists.</p>
         <p>PearlBridge has its own terms and risk notice, on pearlbridge.xyz: crossing means accepting them. To carry a crossing out it sees the Pearl and Ethereum addresses you bridge between, as anyone can on the two blockchains.</p>
         <h4>From Pearl to Ethereum</h4>
         <ol>
           <li>You send PRL to a deposit address that belongs to your Ethereum address. This is a normal Pearl payment: no ETH is needed.</li>
-          <li>After enough confirmations on Pearl (6 up to 1,000 PRL, more for larger amounts; the review screen shows the exact number), the bridge issues the same amount of wPRL on Ethereum.</li>
+          <li>After enough confirmations on Pearl (6 up to 1,000 PRL, more for larger amounts; the review screen shows the exact number), the bridge issues the same amount of WPEARL on Ethereum.</li>
           <li>Large amounts wait an extra safety delay before they are issued.</li>
         </ol>
         <h4>From Ethereum to Pearl</h4>
         <ol>
-          <li>Keshi allows the bridge to take the exact amount of wPRL, then hands it over. Both steps are Ethereum transactions and cost a little ETH, paid from your Ethereum address in Keshi.</li>
-          <li>The bridge destroys the wPRL and releases the PRL to your Pearl address.</li>
+          <li>Keshi allows the bridge to take the exact amount of WPEARL, then hands it over. Both steps are Ethereum transactions and cost a little ETH, paid from your Ethereum address in Keshi.</li>
+          <li>The bridge destroys the WPEARL and releases the PRL to your Pearl address.</li>
         </ol>
         <h4>Your Ethereum address</h4>
         <p>
-          Keshi creates it from the same recovery phrase as your Pearl wallet, the standard way: any Ethereum wallet that restores this phrase shows the same address{core.accountNumber(secrets) > 0 ? `, under account ${core.accountNumber(secrets) + 1}` : ""}. Only send wPRL to an address you control: an exchange deposit address may not credit it.
+          Keshi creates it from the same recovery phrase as your Pearl wallet, the standard way: any Ethereum wallet that restores this phrase shows the same address{core.accountNumber(secrets) > 0 ? `, under account ${core.accountNumber(secrets) + 1}` : ""}. Only send WPEARL to an address you control: an exchange deposit address may not credit it.
         </p>
       </details>
     </div>
@@ -5138,7 +5180,7 @@ function EthJournal({ secrets }: { secrets: core.Secrets }) {
   return (
     <details className="explain" onToggle={load}>
       <summary>Ethereum transactions sent by this wallet</summary>
-      <p className="muted small">Every transaction Keshi signed from your Ethereum address, permissions included, written down before it was sent. "Not confirmed yet" means Keshi does not know: it may still go through, so wait before repeating it.</p>
+      <p className="muted small">Every transaction Keshi signed from your Ethereum address, permissions included, written down before it was sent. "Not confirmed yet" means Keshi does not know: it may still go through, so Keshi signs nothing new from this address until it knows. "Did not go out" is only said after ten minutes in which the network never had it.</p>
       {ops === null ? (
         <p className="muted small">Reading…</p>
       ) : ops.length === 0 ? (
@@ -5149,10 +5191,11 @@ function EthJournal({ secrets }: { secrets: core.Secrets }) {
             <li key={o.hash}>
               <span className="main">
                 <span>
-                  {o.what} · {o.chain}
+                  {/* Records written before 1.0.8 carry the token's former ticker. */}
+                  {o.what.replace(/\bwPRL\b/g, "WPEARL")} · {o.chain}
                 </span>
                 <small>
-                  {when(Math.floor(o.at / 1000))} · {o.outcome === "confirmed" ? "Confirmed" : o.outcome === "failed" ? "Refused by the network" : "Not confirmed yet"}
+                  {when(Math.floor(o.at / 1000))} · {o.outcome === "confirmed" ? "Confirmed" : o.outcome === "failed" ? "Refused by the network" : o.outcome === "dropped" ? "Did not go out" : o.outcome === "replaced" ? "Did not go out: another transaction took its place" : "Not confirmed yet"}
                   {o.nonce !== null ? ` · no. ${o.nonce}` : ""}
                 </small>
               </span>
@@ -5340,6 +5383,10 @@ function SettingsTab({ secrets, setSecrets, settings, saveSettings, onLock, pric
         </>
       )}
       <h4 className="group">Privacy</h4>
+      {/* Counting and the lookups that show the wallet are two things (1.0.8), said before either is set. */}
+      <p className="small muted privacy-note">
+        Two separate things. Counting, below, is the only signal Keshi itself receives, and only if you said yes. Showing your wallet is something else: Keshi reads your public addresses from public servers (the Pearl network's index for PRL; Ethereum nodes and the Blockscout explorer for Ethereum), and each server sees your IP address and the address asked about. Counting does not change that; the Ethereum switch below limits the Ethereum part.
+      </p>
       <ul className="menu">
         <li>
           <CountingSetting />
@@ -5349,7 +5396,7 @@ function SettingsTab({ secrets, setSecrets, settings, saveSettings, onLock, pric
             Check Ethereum automatically
             <input type="checkbox" checked={settings.ethereum} onChange={(e) => saveSettings({ ethereum: e.target.checked })} />
           </label>
-          <p className="small muted">On by default, so ETH and wPRL show on the home screen. When on, the home screen and Activity read your Ethereum address through public servers (Ethereum nodes and Blockscout), which see your IP address. Turn it off to read Ethereum only while Swap, Bridge, Buy with USDT or Receive ETH is open. Once off, it stays off until you turn it back on.</p>
+          <p className="small muted">On by default, so ETH and WPEARL show on the home screen. When on, the home screen and Activity read your Ethereum address through public servers (Ethereum nodes and Blockscout), which see your IP address. Turn it off to read Ethereum only while Swap, Bridge, Buy with USDT or Receive ETH is open. Once off, it stays off until you turn it back on.</p>
         </li>
         <li>
           <BridgeAlertSetting />
@@ -6125,7 +6172,7 @@ function Approve({ id, secrets, settings }: { id: string; secrets: core.Secrets;
   );
 }
 
-/* ---------------------------------------- Ethereum: ETH and wPRL, sending, first ETH */
+/* ---------------------------------------- Ethereum: ETH and WPEARL, sending, first ETH */
 
 /**
  * What to do when the Ethereum address is short of ETH for fees. Every
@@ -6173,7 +6220,7 @@ async function ethUsdNow(): Promise<number | null> {
   return price;
 }
 
-type EthAssetName = "ETH" | "wPRL";
+type EthAssetName = "ETH" | "WPEARL";
 
 /** One Ethereum asset of the wallet: what it is, how much, and what can be done with it. */
 function EthAsset({ asset, secrets, price, open, onClose }: Ctx & { asset: EthAssetName; open: (s: Sheet) => void; onClose: () => void }) {
@@ -6199,8 +6246,8 @@ function EthAsset({ asset, secrets, price, open, onClose }: Ctx & { asset: EthAs
       {value !== null && <p className="muted">{usd(value)}</p>}
       <p className="muted small">
         {asset === "ETH"
-          ? "ETH lives on your Ethereum address in Keshi. It pays every Ethereum fee: bridging wPRL back to Pearl, swaps and sends."
-          : "wPRL is PRL on Ethereum, one for one. Bring it back to Pearl as PRL with the bridge, swap it for ETH, or send it to another Ethereum address."}
+          ? "ETH lives on your Ethereum address in Keshi. It pays every Ethereum fee: bridging WPEARL back to Pearl, swaps and sends."
+          : "WPEARL is PRL on Ethereum, one for one. Bring it back to Pearl as PRL with the bridge, swap it for ETH, or send it to another Ethereum address."}
       </p>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="actions">
@@ -6211,9 +6258,9 @@ function EthAsset({ asset, secrets, price, open, onClose }: Ctx & { asset: EthAs
           {showAddr ? "Hide address" : "Receive"}
         </button>
       </div>
-      {asset === "wPRL" && (
+      {asset === "WPEARL" && (
         <button className="btn" onClick={() => open({ kind: "bridge" })}>
-          Bridge wPRL to PRL
+          Bridge WPEARL to PRL
         </button>
       )}
       {showAddr && hold && <EthAddressCard address={hold.address} />}
@@ -6224,7 +6271,7 @@ function EthAsset({ asset, secrets, price, open, onClose }: Ctx & { asset: EthAs
 /* ------------------------------------------------- Buy with USDT elsewhere */
 
 /**
- * USDT held on Arbitrum, BNB Chain or Polygon becomes wPRL on the wallet's
+ * USDT held on Arbitrum, BNB Chain or Polygon becomes WPEARL on the wallet's
  * Ethereum address through LI.FI, in one signed transaction on the source
  * chain (two when a permission is needed). A second, smaller purchase can bring
  * a little ETH at the same time, so the return to PRL through the bridge can
@@ -6248,7 +6295,7 @@ function UsdtBuy({ secrets, net, snap, price, open, onClose, settings, saveSetti
   const [ethNeed, setEthNeed] = useState<bigint | null>(null);
   const [amount, setAmount] = useState("");
   const [withEth, setWithEth] = useState(true);
-  // Step 1 (LI.FI): USDT to Ethereum, and maybe a little ETH. Step 2 (Uniswap, in Keshi): that USDT into wPRL, estimated here.
+  // Step 1 (LI.FI): USDT to Ethereum, and maybe a little ETH. Step 2 (Uniswap, in Keshi): that USDT into WPEARL, estimated here.
   // Each quote carries what it was asked for (chain, typed amount, address, the USDT of each leg): the purchase is signed only
   // if that is still what the screen shows, and an answer that arrives after the form changed is dropped.
   type QuoteIntent = { chainId: core.SourceChain["id"]; amount: string; address: string; usdt: bigint; eth: bigint };
@@ -6327,8 +6374,10 @@ function UsdtBuy({ secrets, net, snap, price, open, onClose, settings, saveSetti
   // minutes, then once a minute, and no longer than two hours, so a stuck one
   // cannot keep asking LI.FI forever (the shared key has a request allowance).
   useEffect(() => {
-    // USDT waiting to be swapped is followed for a week: the Swap button depends on knowing it arrived.
-    const open_ = purchases.filter((p) => !p.done && Date.now() - p.at < (p.to === "usdt" ? 7 * 24 : 2) * 3600_000);
+    // USDT waiting to be swapped is followed for a week: the Swap button depends on knowing it arrived. One that ended
+    // without being matched to a transfer on Ethereum is asked about again (1.0.8): one quiet server must not leave it unmatched.
+    const unmatched_ = (p: store.UsdtPurchase) => p.done && p.to === "usdt" && p.received === undefined && !p.swapped && !p.swapping && (p.outcome === "arrived" || p.outcome === "partial");
+    const open_ = purchases.filter((p) => (!p.done || unmatched_(p)) && Date.now() - p.at < (p.to === "usdt" ? 7 * 24 : 2) * 3600_000);
     if (!open_.length) return;
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -6340,10 +6389,15 @@ function UsdtBuy({ secrets, net, snap, price, open, onClose, settings, saveSetti
         setStatus((m) => ({ ...m, [p.txHash]: s }));
         const outcome = store.purchaseOutcome(s);
         if (outcome) {
-          // What arrived counts only once Ethereum itself shows the USDT delivered to this address by the transaction LI.FI names.
-          const arrived = await store.verifiedArrival(s, p.from);
+          // What arrived counts only once Ethereum itself shows the USDT delivered to this address by the transaction LI.FI
+          // names, and that transaction is this purchase's own (1.0.8): never the evidence of another one.
+          const arrived = await store.verifiedArrival(s, p.from, undefined, { txHash: p.txHash, at: p.at });
           if (!alive) return;
-          await store.recordPurchase({ ...p, done: true, outcome, ...(arrived ?? {}) });
+          if (p.done && !arrived) continue;
+          // The stored record, not the one this round started with: a swap may have been sent meanwhile.
+          const now = (await store.usdtPurchases(p.from)).find((x) => x.txHash === p.txHash) ?? p;
+          if (now.swapped || now.swapping) continue;
+          await store.recordPurchase({ ...now, done: true, outcome, ...(arrived ?? {}) });
           if (alive) setPurchases(await store.usdtPurchases(p.from));
           // What arrived on Ethereum changes the balances, and the amount the Swap button offers.
           if (alive) store.ethHoldings(secrets).then((h) => alive && setHold(h)).catch(() => {});
@@ -6358,7 +6412,7 @@ function UsdtBuy({ secrets, net, snap, price, open, onClose, settings, saveSetti
       alive = false;
       if (timer) clearTimeout(timer);
     };
-  }, [purchases.map((p) => p.txHash + (p.done ? "d" : "")).join(",")]);
+  }, [purchases.map((p) => p.txHash + (p.done ? "d" : "") + (p.received !== undefined ? "r" : "")).join(",")]);
 
   const getQuote = async () => {
     const my = ++quoteGen.current;
@@ -6383,7 +6437,7 @@ function UsdtBuy({ secrets, net, snap, price, open, onClose, settings, saveSetti
             throw new Error(`LI.FI has no ETH route from ${chain.name} that Keshi can check right now (${errText(e)}). Send a little ETH to your Ethereum address another way, or try another chain.`);
           })
         : null;
-      // Step 2, estimated now with the least USDT that can arrive: Uniswap's price for it in wPRL.
+      // Step 2, estimated now with the least USDT that can arrive: Uniswap's price for it in WPEARL.
       const route = await core.findRoute(new core.EthRpc(), core.USDT, core.WPRL_CONTRACT, usdt.toAmountMin);
       const wprl = route.amountOut;
       // Second opinion on the price, from the wallet's own feeds against the USDT typed here (one USDT is a dollar):
@@ -6438,7 +6492,7 @@ function UsdtBuy({ secrets, net, snap, price, open, onClose, settings, saveSetti
           setError(
             /could not confirm/i.test(t)
               ? `Your USDT is on its way to Ethereum. ${t}`
-              : `Your USDT is on its way to Ethereum, but the small ETH purchase did not go through: ${t}. The swap to wPRL needs a little ETH on your Ethereum address: get some another way, then tap "Swap to wPRL" below.`,
+              : `Your USDT is on its way to Ethereum, but the small ETH purchase did not go through: ${t}. The swap to WPEARL needs a little ETH on your Ethereum address: get some another way, then tap "Swap to WPEARL" below.`,
           );
         }
       }
@@ -6460,7 +6514,7 @@ function UsdtBuy({ secrets, net, snap, price, open, onClose, settings, saveSetti
   const seconds = (n: number) => (n < 90 ? `about ${Math.max(3, Math.round(n))} s` : `about ${Math.round(n / 60)} min`);
   const wprlOut = quotes ? quotes.wprl : 0n;
 
-  // Step 2: the USDT that arrived on Ethereum becomes wPRL, from this wallet, after the user taps.
+  // Step 2: the USDT that arrived on Ethereum becomes WPEARL, from this wallet, after the user taps.
   const finish = async (p: store.UsdtPurchase) => {
     setError("");
     setFinishing(p.txHash);
@@ -6478,7 +6532,7 @@ function UsdtBuy({ secrets, net, snap, price, open, onClose, settings, saveSetti
 
   const body = (
     <>
-      {!embedded && <p className="muted small">Your USDT on {chain.name} becomes wPRL on your Ethereum address in Keshi, through LI.FI. You sign on {chain.name}; the money never passes through Keshi or an exchange account.</p>}
+      {!embedded && <p className="muted small">Your USDT on {chain.name} becomes WPEARL on your Ethereum address in Keshi, through LI.FI. You sign on {chain.name}; the money never passes through Keshi or an exchange account.</p>}
       <div className="seg">
         {core.SOURCE_CHAINS.map((c) => (
           <button key={c.id} className={chainId === c.id ? "on" : ""} disabled={busy} onClick={() => setChainId(c.id)}>
@@ -6491,8 +6545,8 @@ function UsdtBuy({ secrets, net, snap, price, open, onClose, settings, saveSetti
           <strong>How it works</strong>
           <ol className="steps3">
             <li>Send USDT from your exchange to your address on {chain.name} (shown below), with a few cents of {chain.gas} for the fee.</li>
-            <li>Buy here: your USDT moves to your Ethereum address in Keshi, then one tap swaps it for wPRL.</li>
-            <li>Then Bridge brings the wPRL home as PRL.</li>
+            <li>Buy here: your USDT moves to your Ethereum address in Keshi, then one tap swaps it for WPEARL.</li>
+            <li>Then Bridge brings the WPEARL home as PRL.</li>
           </ol>
           <button className="btn small" onClick={() => saveSettings({ usdtIntroSeen: true })}>
             Got it
@@ -6539,7 +6593,7 @@ function UsdtBuy({ secrets, net, snap, price, open, onClose, settings, saveSetti
           <input type="checkbox" checked={withEth || ethRequired} disabled={busy || ethRequired} onChange={(e) => { setWithEth(e.target.checked); setQuotes(null); }} />
           {ethLegLarge && (withEth || ethRequired) && !ethRequired && <span className="hint warn">That is more than a fifth of this purchase; untick it if you would rather get ETH another way.</span>}
           <span>
-            Also buy about {fmtUsdt(ethUsdtNeeded)} USDT of ETH, to pay the Ethereum fees of the swap to wPRL and of the bridge back to PRL. This is a second, separate purchase: its own permission and transaction on {chain.name}, with its own network fee, sent once the USDT transfer is confirmed.{" "}
+            Also buy about {fmtUsdt(ethUsdtNeeded)} USDT of ETH, to pay the Ethereum fees of the swap to WPEARL and of the bridge back to PRL. This is a second, separate purchase: its own permission and transaction on {chain.name}, with its own network fee, sent once the USDT transfer is confirmed.{" "}
             {ethRequired && <strong>Needed: your Ethereum address has no ETH for the swap. </strong>}
             <em className="muted">Your Ethereum address has {hold ? fmtEth(hold.eth) : "···"} ETH; the swap and the bridge need about {ethAll ? core.formatEth(ethAll, 4) : "···"}.</em>
           </span>
@@ -6556,7 +6610,7 @@ function UsdtBuy({ secrets, net, snap, price, open, onClose, settings, saveSetti
           <dl className="rows">
             <Row k="You pay" v={`${fmtUsdt(quotes.usdt.fromAmount + (quotes.eth?.fromAmount ?? 0n))} USDT on ${chain.name}`} />
             <Row k="1. Arrives on Ethereum" v={`${core.formatUnits(quotes.usdt.toAmount, 6, 2)} USDT (at least ${core.formatUnits(quotes.usdt.toAmountMin, 6, 2)})`} />
-            <Row k="2. Swapped for about" v={`${formatPrl(wprlOut, 4)} wPRL`} />
+            <Row k="2. Swapped for about" v={`${formatPrl(wprlOut, 4)} WPEARL`} />
             {quotes.eth && <Row k="Plus ETH for fees" v={`${fmtEth(quotes.eth.toAmount)} ETH (${usd(quotes.eth.toAmountUsd)})`} />}
             <Row k="Route" v={`${quotes.usdt.toolName} via LI.FI, ${seconds(quotes.usdt.duration)}, then Uniswap`} />
             {(() => {
@@ -6573,7 +6627,7 @@ function UsdtBuy({ secrets, net, snap, price, open, onClose, settings, saveSetti
             {quotes.usdt.extraFeesUsd + (quotes.eth?.extraFeesUsd ?? 0) > 0 && <Row k="Other fees on top, not Keshi" v={usd(quotes.usdt.extraFeesUsd + (quotes.eth?.extraFeesUsd ?? 0))} />}
             <Row k={`${chain.name} fee`} v={`about ${usd(quotes.usdt.gasUsd + (quotes.eth?.gasUsd ?? 0))}, paid in ${chain.gas}`} />
             <Row k="Swap fee on Ethereum" v="a few cents to a dollar, paid in ETH; Uniswap's pool fee is in the price" />
-            {hold && <Row k="Your wPRL after" v={<After from={`${formatPrl(hold.wprl, 4)} wPRL`} to={`${formatPrl(hold.wprl + wprlOut, 4)} wPRL`} about />} />}
+            {hold && <Row k="Your WPEARL after" v={<After from={`${formatPrl(hold.wprl, 4)} WPEARL`} to={`${formatPrl(hold.wprl + wprlOut, 4)} WPEARL`} about />} />}
             {hold && quotes.eth && <Row k="Your ETH after" v={<After from={`${fmtEth(hold.eth)} ETH`} to={`${fmtEth(hold.eth + quotes.eth.toAmount)} ETH`} about />} />}
             {src && <Row k={`Your USDT on ${chain.name} after`} v={<After from={`${fmtUsdt(src.usdt)} USDT`} to={`${fmtUsdt(src.usdt - typed!)} USDT`} />} />}
           </dl>
@@ -6587,7 +6641,7 @@ function UsdtBuy({ secrets, net, snap, price, open, onClose, settings, saveSetti
             {quotes.eth
               ? `On ${chain.name}: the USDT transfer, then the ETH once the first is confirmed. Each takes one transaction, two if LI.FI first needs permission for its exact amount. Keep Keshi open until both are sent. `
               : `The USDT leaves ${chain.name} in one transaction (two if LI.FI first needs permission for this exact amount). `}
-            When the USDT has arrived on Ethereum (usually a few minutes), tap "Swap to wPRL" in the list below. The price is checked again at that moment.
+            When the USDT has arrived on Ethereum (usually a few minutes), tap "Swap to WPEARL" in the list below. The price is checked again at that moment.
           </p>
           {step && <p className="muted small">{step}</p>}
           <div className="actions">
@@ -6604,7 +6658,7 @@ function UsdtBuy({ secrets, net, snap, price, open, onClose, settings, saveSetti
       {sent && (
         <div className="card start">
           <strong>Sent</strong>
-          <p className="muted">Your USDT is on its way to Ethereum. The list below follows it; when it has arrived, tap "Swap to wPRL", then bring the wPRL home as PRL with the bridge.</p>
+          <p className="muted">Your USDT is on its way to Ethereum. The list below follows it; when it has arrived, tap "Swap to WPEARL", then bring the WPEARL home as PRL with the bridge.</p>
         </div>
       )}
       {purchases.length > 0 && (
@@ -6618,10 +6672,12 @@ function UsdtBuy({ secrets, net, snap, price, open, onClose, settings, saveSetti
                 <li key={p.txHash}>
                   <span className="main">
                     <span>
-                      {core.formatUnits(p.amount, c.usdt.decimals, 2)} USDT on {c.name} → {p.to === "wprl" ? `${formatPrl(p.expected, 4)} wPRL` : p.to === "usdt" ? `${core.formatUnits(p.received ?? p.expected, 6, 2)} USDT on Ethereum` : `${fmtEth(p.expected)} ETH`}
+                      {core.formatUnits(p.amount, c.usdt.decimals, 2)} USDT on {c.name} → {p.to === "wprl" ? `${formatPrl(p.expected, 4)} WPEARL` : p.to === "usdt" ? `${core.formatUnits(p.received ?? p.expected, 6, 2)} USDT on Ethereum` : `${fmtEth(p.expected)} ETH`}
                     </span>
                     <small className={p.outcome === "failed" || p.outcome === "partial" ? "down" : ""}>
-                      {p.swapped ? "Swapped for wPRL. Bring it home as PRL with the bridge." : s ? core.describeStatus(s) : p.outcome ? OUTCOME[p.outcome] : p.done ? "Ended: check Details for the outcome." : Date.now() - p.at > (p.to === "usdt" ? 7 * 24 : 2) * 3600_000 ? "No longer followed here: check Details." : "Checking…"}
+                      {p.swapped ? "Swapped for WPEARL. Bring it home as PRL with the bridge." : s ? core.describeStatus(s) : p.outcome ? OUTCOME[p.outcome] : p.done ? "Ended: check Details for the outcome." : Date.now() - p.at > (p.to === "usdt" ? 7 * 24 : 2) * 3600_000 ? "No longer followed here: check Details." : "Checking…"}
+                      {/* Who says so (1.0.8): LI.FI's report, or Ethereum itself. */}
+                      {!p.swapped && p.to === "usdt" && (p.outcome === "arrived" || p.outcome === "partial") && (p.received !== undefined ? " Checked on Ethereum." : " As LI.FI reports it: not matched on Ethereum yet.")}
                     </small>
                     {p.swapped && hold && hold.wprl > 0n && (
                       <button className="btn small primary" disabled={busy} onClick={() => open({ kind: "bridge", dir: "back" })}>
@@ -6630,7 +6686,7 @@ function UsdtBuy({ secrets, net, snap, price, open, onClose, settings, saveSetti
                     )}
                     {p.to === "usdt" && !p.swapped && (p.outcome === "arrived" || (p.outcome === "partial" && p.received !== undefined)) && (
                       <button className="btn small primary" disabled={!!finishing || busy || (p.received === undefined && !p.swapping && !unmatched[p.txHash])} onClick={() => finish(p)}>
-                        {finishing === p.txHash ? "Swapping…" : p.swapping ? "Check the swap" : hold && hold.usdt > 0n ? `Swap ${core.formatUnits(store.usdtToSwap(p, hold.usdt), 6, 2)} USDT to wPRL` : "Swap to wPRL"}
+                        {finishing === p.txHash ? "Swapping…" : p.swapping ? "Check the swap" : p.received === undefined && unmatched[p.txHash] ? (hold ? `Swap ${core.formatUnits(store.usdtToSwap(p, hold.usdt), 6, 2)} USDT you hold (a separate swap)` : "Swap USDT you hold (a separate swap)") : hold && hold.usdt > 0n ? `Swap ${core.formatUnits(store.usdtToSwap(p, hold.usdt), 6, 2)} USDT to WPEARL` : "Swap to WPEARL"}
                       </button>
                     )}
                     {p.to === "usdt" && !p.swapped && p.outcome === "arrived" && p.received === undefined && !p.swapping && (
@@ -6638,14 +6694,14 @@ function UsdtBuy({ secrets, net, snap, price, open, onClose, settings, saveSetti
                         <input type="checkbox" checked={!!unmatched[p.txHash]} onChange={(e) => setUnmatched((m) => ({ ...m, [p.txHash]: e.target.checked }))} />
                         <span>
                           <small>
-                            LI.FI reports this purchase as done, but Keshi could not match it to a transfer on Ethereum. The amount above is USDT your address holds, up to the quote: it may be USDT you already had. Tick to swap it anyway.
+                            LI.FI reports this purchase as done, but Keshi could not match it to a transfer on Ethereum. Ticking this makes a separate swap of USDT your address already holds, up to the quote: it is not proof that this purchase arrived.
                           </small>
                         </span>
                       </label>
                     )}
                     {p.swapped && (
                       <button className="btn small" onClick={() => open({ kind: "bridge" })}>
-                        Bridge wPRL to PRL
+                        Bridge WPEARL to PRL
                       </button>
                     )}
                   </span>
@@ -6660,7 +6716,7 @@ function UsdtBuy({ secrets, net, snap, price, open, onClose, settings, saveSetti
       )}
       <details className="explain">
         <summary>How this works</summary>
-        <p>No exchange account, and Keshi never holds the money. LI.FI is a service that finds the cheapest path between chains. Keshi asks it for a quote and shows it to you; if you accept, your wallet signs one transaction on {chain.name} that hands the USDT to LI.FI's contract. LI.FI's partners carry it to Ethereum, to the very same address, which is yours on every Ethereum-compatible chain. Then Keshi swaps it for wPRL on Uniswap from your own address. Two steps rather than one: Keshi reads, inside every transaction it signs, who receives the money, and a one-step route would hide that in its last step.</p>
+        <p>No exchange account, and Keshi never holds the money. LI.FI is a service that finds the cheapest path between chains. Keshi asks it for a quote and shows it to you; if you accept, your wallet signs one transaction on {chain.name} that hands the USDT to LI.FI's contract. LI.FI's partners carry it to Ethereum, to the very same address, which is yours on every Ethereum-compatible chain. Then Keshi swaps it for WPEARL on Uniswap from your own address. Two steps rather than one: Keshi reads, inside every transaction it signs, who receives the money, and a one-step route would hide that in its last step.</p>
         <p>What can go wrong: if a route fails mid-way, LI.FI usually refunds the USDT on {chain.name}, sometimes partly, sometimes only after a while; in rare cases it has to be claimed on LI.FI's site. Each purchase in the list keeps its outcome, and Details opens LI.FI's own page. Quotes move with the market; the "at least" figure is the floor you accept. Keshi's fee is taken inside the quote by LI.FI's contract and paid to Keshi; the rest goes to the bridges and to {chain.name}'s network.</p>
       </details>
     </>
@@ -6879,7 +6935,7 @@ function Watched({ net, price, hidden, reloadKey, snap, secrets }: { net: core.N
   );
 }
 
-/** Send ETH or wPRL from the wallet's Ethereum address to another one. No Keshi fee. */
+/** Send ETH or WPEARL from the wallet's Ethereum address to another one. No Keshi fee. */
 function EthSend({ asset, secrets, price, onClose }: Ctx & { asset: EthAssetName; onClose: () => void }) {
   const own = useMemo(() => core.ethAccountOf(secrets).address, [secrets]);
   const [hold, setHold] = useState<store.EthHoldings | null>(null);
@@ -6894,12 +6950,12 @@ function EthSend({ asset, secrets, price, onClose }: Ctx & { asset: EthAssetName
   const [hash, setHash] = useState("");
   const [pasteHint, setPasteHint] = useState("");
   const toRef = useRef<HTMLTextAreaElement>(null);
-  const [earlier, setEarlier] = useState<string | null>(null);
-  const [earlierOk, setEarlierOk] = useState(false);
+  // An earlier transaction whose fate is not settled (1.0.8): no new send is prepared until it is.
+  const [earlier, setEarlier] = useState<store.EthWait | null>(null);
   useEffect(() => {
     store.ethHoldings(secrets).then(setHold).catch(() => setError("Could not reach Ethereum just now. Try again in a moment."));
     ethUsdNow().then(setEthUsd);
-    store.unconfirmedEthSend().then(setEarlier).catch(() => {});
+    store.unconfirmedEthSend(secrets).then(setEarlier).catch(() => {});
   }, [secrets]);
   const have = hold ? (asset === "ETH" ? hold.eth : hold.wprl) : null;
   const fmt = (v: bigint) => (asset === "ETH" ? core.formatEth(v, 6).replace(/(\.\d*?[1-9])0+$/, "$1").replace(/\.0+$/, ".0") : formatPrl(v, 4));
@@ -6927,16 +6983,16 @@ function EthSend({ asset, secrets, price, onClose }: Ctx & { asset: EthAssetName
     const problem = core.ethRecipientProblem(to, own, await store.ethTokens().catch(() => []));
     if (problem) return setError(problem);
     if (!hold) return setError("Still reading your Ethereum address. Try again in a moment.");
-    // A send whose answer was lost may still go through: never prepare another one without the user saying so.
-    const waiting = await store.unconfirmedEthSend().catch(() => null);
+    // A transaction whose answer was lost may still go through: no other one is prepared until its fate is known.
+    const waiting = await store.unconfirmedEthSend(secrets).catch(() => null);
     setEarlier(waiting);
-    if (waiting && !earlierOk) return;
+    if (waiting) return;
     const value = max ? "max" : parse(amount);
-    if (value === null || value === 0n) return setError(asset === "ETH" ? "Enter an amount in ETH, for example 0.01" : "Enter an amount in wPRL, for example 12.5");
+    if (value === null || value === 0n) return setError(asset === "ETH" ? "Enter an amount in ETH, for example 0.01" : "Enter an amount in WPEARL, for example 12.5");
     setBusy(true);
     try {
       const rpc = new core.EthRpc();
-      const plan = await core.planEthSend(rpc, own, to.trim(), value, { eth: hold.eth, token: hold.wprl }, asset === "wPRL" ? core.WPRL_CONTRACT : undefined);
+      const plan = await core.planEthSend(rpc, own, to.trim(), value, { eth: hold.eth, token: hold.wprl }, asset === "WPEARL" ? core.WPRL_CONTRACT : undefined);
       const [contract, history] = await Promise.all([rpc.isContract(to.trim()).catch(() => false), store.ethActivity(secrets).catch(() => [] as core.EthActivity[])]);
       const known = [...new Set(history.map((h) => h.counterparty?.toLowerCase()).filter((x): x is string => !!x))];
       const twin = core.lookalikeOf(to.trim().toLowerCase(), known);
@@ -6956,6 +7012,8 @@ function EthSend({ asset, secrets, price, onClose }: Ctx & { asset: EthAssetName
     try {
       setHash(await store.sendEth(secrets, review.plan));
     } catch (e) {
+      // Fees rose past the reviewed ceiling (1.0.8): back to the form, to review the new figures.
+      if (errText(e) === store.FEE_ROSE) setReview(null);
       setError(errText(e));
       setBusy(false);
     }
@@ -6998,7 +7056,7 @@ function EthSend({ asset, secrets, price, onClose }: Ctx & { asset: EthAssetName
           <Row k="Ethereum fee" v={`up to ${core.formatEth(p.fee, 6)} ETH${feeUsd(p.fee) ? ` (${feeUsd(p.fee)})` : ""}`} />
           <Row k="Keshi fee" v="None" />
           {asset === "ETH" && <Row k="Total leaving your address" v={`up to ${core.formatEth(p.amount + p.fee, 6)} ETH`} />}
-          {hold && asset === "wPRL" && <Row k="Your wPRL after" v={<After from={`${formatPrl(hold.wprl, 4)} wPRL`} to={`${formatPrl(hold.wprl - p.amount < 0n ? 0n : hold.wprl - p.amount, 4)} wPRL`} />} />}
+          {hold && asset === "WPEARL" && <Row k="Your WPEARL after" v={<After from={`${formatPrl(hold.wprl, 4)} WPEARL`} to={`${formatPrl(hold.wprl - p.amount < 0n ? 0n : hold.wprl - p.amount, 4)} WPEARL`} />} />}
           {hold && (() => {
             const left = hold.eth - p.fee - (asset === "ETH" ? p.amount : 0n);
             return <Row k="Your ETH after" v={<After from={`${fmtEth(hold.eth)} ETH`} to={`at least ${fmtEth(left < 0n ? 0n : left)} ETH`} />} />;
@@ -7029,18 +7087,11 @@ function EthSend({ asset, secrets, price, onClose }: Ctx & { asset: EthAssetName
       <p className="muted small">From your Ethereum address in Keshi, to another Ethereum address (0x…).</p>
       {earlier && (
         <p className="hint warn">
-          Your last Ethereum send is still waiting to be confirmed ({short(earlier, 6)}).{" "}
-          <a href={`https://etherscan.io/tx/${earlier}`} target="_blank" rel="noreferrer noopener">
-            Check it on Etherscan
-          </a>{" "}
-          before sending again, or you may pay twice.
-          {!earlierOk && (
-            <>
-              {" "}
-              <button className="link" onClick={() => setEarlierOk(true)}>
-                I checked: send a new one anyway
-              </button>
-            </>
+          {store.ethWaitText(earlier)}{" "}
+          {earlier.op.chain === "Ethereum" && (
+            <a href={`https://etherscan.io/tx/${earlier.op.hash}`} target="_blank" rel="noreferrer noopener">
+              Check it on Etherscan
+            </a>
           )}
         </p>
       )}
@@ -7086,7 +7137,7 @@ function EthSend({ asset, secrets, price, onClose }: Ctx & { asset: EthAssetName
           lead={
             asset === "ETH"
               ? `There is not enough ETH left for the Ethereum fee. Send a little less, or add some ETH: you have ${core.formatEth(hold.eth, 6)} ETH.`
-              : `Sending wPRL is an Ethereum transaction: its fee is paid in ETH, and this address has ${core.formatEth(hold.eth, 6)} ETH. Add a little ETH first.`
+              : `Sending WPEARL is an Ethereum transaction: its fee is paid in ETH, and this address has ${core.formatEth(hold.eth, 6)} ETH. Add a little ETH first.`
           }
         />
       )}

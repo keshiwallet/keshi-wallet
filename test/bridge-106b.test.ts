@@ -101,7 +101,7 @@ describe("Arrival alert (1.0.6b)", () => {
     expect(c.arrivalText(false, "unknown")).toBeNull();
   });
   it("names what happened, without any amount", () => {
-    expect(c.arrivalText(false, "done")!.title).toBe("Your wPRL arrived");
+    expect(c.arrivalText(false, "done")!.title).toBe("Your WPEARL arrived");
     expect(c.arrivalText(true, "done")!.title).toBe("Your PRL arrived");
     expect(c.arrivalText(false, "refunded")!.title).toMatch(/sent back/);
     expect(c.arrivalText(false, "review")!.title).toMatch(/held for review/);

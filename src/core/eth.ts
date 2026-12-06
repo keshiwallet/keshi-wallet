@@ -6,7 +6,7 @@ import { bytesToHex, concatBytes, hexToBytes } from "@noble/hashes/utils.js";
 import { cleanPhrase } from "./keys";
 import { remoteText } from "./network";
 
-// The small part of Ethereum that Keshi needs to hold wPRL and send it back
+// The small part of Ethereum that Keshi needs to hold WPEARL and send it back
 // through the bridge: one account from the same recovery phrase, token
 // balances, and signing two kinds of contract call. Nothing else.
 
@@ -220,8 +220,17 @@ export const TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11
 
 /** Said when the record of a transaction cannot be written on this device: the transaction is then not sent. */
 export const NOT_RECORDED = "Keshi could not save a record of this transaction on this device, so it was not sent. Free some space in your browser or restart it, then try again. Nothing was sent.";
+/**
+ * An answer that leaves open whether a transaction went out (1.0.8): a refusal Keshi could not check against the
+ * network, or a private route that did not answer. Never taken for a refusal: whatever was written down stays.
+ */
+export class EthUnclear extends Error {}
 /** An answer that is about the transaction itself (its fee, number or balance): it did not go out. Anything else leaves it unknown. */
-export const ethRefused = (e: unknown): boolean => e instanceof Error && (e.message === NOT_RECORDED || /insufficient|nonce|underpriced|exceeds|revert|fee/i.test(e.message));
+export const ethRefused = (e: unknown): boolean =>
+  e instanceof Error && !(e instanceof EthUnclear) && (e.message === NOT_RECORDED || /insufficient|nonce|underpriced|exceeds|revert|fee|intrinsic gas|gas required/i.test(e.message));
+
+/** Where a transaction stands (1.0.8). "unreachable": no server answered, which says nothing about the transaction. */
+export type EthTxState = { state: "confirmed" | "failed"; block: bigint } | { state: "open" } | { state: "unreachable" };
 
 export class EthRpc {
   constructor(
@@ -471,7 +480,7 @@ export class EthRpc {
       // Not seen anywhere: most likely nothing went out, but a lost answer cannot be told from a refusal, so the
       // number stays reserved for a while and the user is told to wait rather than send again at once.
       if (hash) remember(hash);
-      throw new Error("Flashbots, which keeps your swap away from trading bots, did not answer. The swap most likely did not go out, but that cannot be confirmed yet: wait a few minutes and check your Ethereum address before trying again, or turn off private swaps in Settings > Privacy.");
+      throw new EthUnclear("Flashbots, which keeps your swap away from trading bots, did not answer. The swap most likely did not go out, but that cannot be confirmed yet: wait a few minutes and check your Ethereum address before trying again, or turn off private swaps in Settings > Privacy.");
     }
     try {
       const answered = String(await this.call("eth_sendRawTransaction", [raw])).toLowerCase();
@@ -482,8 +491,61 @@ export class EthRpc {
     } catch (e) {
       if (hash && e instanceof Error && /already known|known transaction|already imported/i.test(e.message)) return hash;
       // "Nonce too low" or a dropped connection can mean this very transaction already went out: ask before reporting a failure.
-      if (hash && (await this.knows(hash))) return hash;
+      if (hash) {
+        const seen = await this.seen(hash);
+        if (seen === true) return hash;
+        // Nobody could be asked (1.0.8): a refusal is then not taken as the last word, and nothing written down is dropped.
+        if (seen === null && ethRefused(e))
+          throw new EthUnclear("Ethereum turned this transaction down, but Keshi could not check whether the same one is already out. Check your Ethereum activity in a few minutes before trying again.");
+      }
       throw e;
+    }
+  }
+
+  /**
+   * Where a transaction stands (1.0.8): in a block (and whether it succeeded), not in a block, or unknown because no
+   * server answered. A server that cannot be reached is never read as "not there".
+   */
+  async txState(hash: string): Promise<EthTxState> {
+    let r: any;
+    try {
+      r = await this.call("eth_getTransactionReceipt", [hash]);
+    } catch {
+      return { state: "unreachable" };
+    }
+    if (!r) return { state: "open" };
+    let block = 0n;
+    try {
+      block = BigInt(r.blockNumber ?? "0x0");
+    } catch {
+      /* a receipt without a readable block number still says how it ended */
+    }
+    return { state: BigInt(r.status ?? "0x0") === 1n ? "confirmed" : "failed", block };
+  }
+
+  /** When a block was made, in Unix seconds, or null when no server says. */
+  async blockTime(block: bigint): Promise<number | null> {
+    try {
+      const b = await this.call("eth_getBlockByNumber", [hex(block), false]);
+      const t = Number(BigInt(b?.timestamp ?? "0x0"));
+      return t > 0 ? t : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** How many transactions of this address are in blocks: the next number it will use. */
+  async usedNonce(address: string): Promise<bigint> {
+    return BigInt(await this.call("eth_getTransactionCount", [address, "latest"]));
+  }
+
+  /** The newest block Ethereum treats as final (about 13 minutes behind), or null when no server says. */
+  async finalizedBlock(): Promise<bigint | null> {
+    try {
+      const b = await this.call("eth_getBlockByNumber", ["finalized", false]);
+      return b?.number ? BigInt(b.number) : null;
+    } catch {
+      return null;
     }
   }
 
@@ -521,19 +583,30 @@ export class EthRpc {
 
   /** Whether the network has seen a transaction (waiting or mined). */
   async knows(hash: string): Promise<boolean> {
+    return (await this.seen(hash)) === true;
+  }
+
+  /**
+   * Whether the network has seen a transaction (1.0.8): true (waiting or mined), false (a server answered that it
+   * has not), or null when no server could be asked, which must never be read as "not sent".
+   */
+  async seen(hash: string): Promise<boolean | null> {
+    let answered = false;
     try {
       if (await this.call("eth_getTransactionByHash", [hash])) return true;
+      answered = true;
     } catch {
       /* asked below */
     }
     // A private transaction is invisible to public servers until it is in a block.
-    if (this.urls !== RPCS) return false;
+    if (this.urls !== RPCS) return answered ? false : null;
     try {
       const j: any = await (await this.fetcher(PRIVATE_STATUS + hash, { method: "GET" })).json();
-      return j?.status === "PENDING" || j?.status === "INCLUDED";
+      if (j?.status === "PENDING" || j?.status === "INCLUDED") return true;
     } catch {
-      return false;
+      /* the public answer stands */
     }
+    return answered ? false : null;
   }
 
   /** Wait until a transaction is mined. Resolves true on success, false if it failed. */
@@ -574,7 +647,7 @@ export const maxEthCost = (tx: EthTx): bigint => tx.gasLimit * tx.maxFeePerGas;
 export const MIN_ETH_FOR_FEES = 500_000_000_000_000n; // 0.0005 ETH
 
 /**
- * ETH to keep for sending wPRL back through the bridge (permission step, then
+ * ETH to keep for sending WPEARL back through the bridge (permission step, then
  * the return itself), with room for the gas price to triple. Null when the
  * gas price cannot be read.
  */

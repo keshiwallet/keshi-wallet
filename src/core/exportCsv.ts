@@ -14,8 +14,8 @@ const txid = (s: unknown) => (typeof s === "string" && /^[0-9a-f]{64}$/.test(s) 
 const hash = (s: unknown) => (typeof s === "string" && /^0x[0-9a-fA-F]{64}$/.test(s) ? s : "");
 const pearlAddress = (s: unknown) => (typeof s === "string" && /^t?prl1[02-9ac-hj-np-z]{6,90}$/.test(s) ? s : "");
 const ethAddress = (s: unknown) => (typeof s === "string" && /^0x[0-9a-fA-F]{40}$/.test(s) ? s : "");
-/** A token symbol as plain letters and digits; anything else is named TOKEN. */
-const symbol = (s: unknown) => (typeof s === "string" && /^[A-Za-z][A-Za-z0-9.]{0,11}$/.test(s) ? s : "TOKEN");
+/** A token symbol as plain letters and digits, with the question mark Keshi adds to a look-alike (1.0.8); anything else is named TOKEN. */
+const symbol = (s: unknown) => (typeof s === "string" && /^[A-Za-z][A-Za-z0-9.]{0,11}\??$/.test(s) ? s : "TOKEN");
 
 /** An amount in base units as a plain decimal number with its sign: 150000000n at 8 decimals is "1.5". */
 export function plainAmount(amount: bigint, decimals: number): string {
@@ -29,7 +29,11 @@ export function plainAmount(amount: bigint, decimals: number): string {
 
 const leg = (l: EthLeg | undefined): [string, string] => (l ? [symbol(l.asset), plainAmount(l.amount, l.decimals)] : ["", ""]);
 
-export const ACTIVITY_CSV_HEAD = "date,chain,type,asset,amount,other_asset,other_amount,network_fee_prl,counterparty,transaction,note";
+/**
+ * The last two columns (1.0.8) name the token contract of each side, so that a token is known by its contract and
+ * not by the name it gives itself. Empty for PRL and ETH.
+ */
+export const ACTIVITY_CSV_HEAD = "date,chain,type,asset,amount,other_asset,other_amount,network_fee_prl,counterparty,transaction,note,asset_contract,other_asset_contract";
 
 /** Newest first, pending lines on top, like the Activity tab. */
 export function activityCsv(pearl: Activity[], eth: EthActivity[]): string {
@@ -37,7 +41,7 @@ export function activityCsv(pearl: Activity[], eth: EthActivity[]): string {
   for (const a of pearl) {
     rows.push({
       time: a.time,
-      line: [date(a.time), "Pearl", PEARL_KIND[a.kind] ?? "", "PRL", plainAmount(a.net, 8), "", "", a.fee > 0n && a.net < 0n ? plainAmount(a.fee, 8) : "", pearlAddress(a.counterparty), txid(a.txid), ""].join(","),
+      line: [date(a.time), "Pearl", PEARL_KIND[a.kind] ?? "", "PRL", plainAmount(a.net, 8), "", "", a.fee > 0n && a.net < 0n ? plainAmount(a.fee, 8) : "", pearlAddress(a.counterparty), txid(a.txid), "", "", ""].join(","),
     });
   }
   for (const e of eth) {
@@ -46,7 +50,7 @@ export function activityCsv(pearl: Activity[], eth: EthActivity[]): string {
     const note = e.flag ? "unknown token (possible spam)" : e.failed ? "failed" : "";
     rows.push({
       time: e.time,
-      line: [date(e.time), "Ethereum", e.flag ? "received" : String(e.kind).replace(/[^a-z-]/g, ""), asset, amount, otherAsset, otherAmount, "", ethAddress(e.counterparty), hash(e.hash), note].join(","),
+      line: [date(e.time), "Ethereum", e.flag ? "received" : String(e.kind).replace(/[^a-z-]/g, ""), asset, amount, otherAsset, otherAmount, "", ethAddress(e.counterparty), hash(e.hash), note, ethAddress(e.main.contract), ethAddress(e.other?.contract)].join(","),
     });
   }
   rows.sort((a, b) => (b.time || Infinity) - (a.time || Infinity));

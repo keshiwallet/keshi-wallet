@@ -95,7 +95,7 @@ describe("1.0.7: a price alert is not lost when its notification cannot be shown
     expect(readDue(undefined, r.at)).toEqual([]);
     expect(readDue([r, { side: "sideways", target: 3, price: 3, at: 1 }, { ...r, target: -1 }, "x"], r.at + 1000)).toEqual([r]);
     expect(readDue([r], r.at + DUE_MAX_MS + 1)).toEqual([]);
-    expect(readDue([1, 2, 3, 4, 5, 6].map((i) => ({ ...r, at: r.at + i })), r.at + 10)).toHaveLength(4);
+    expect(readDue([1, 2, 3, 4, 5, 6].map((i) => ({ ...r, target: r.target + i, at: r.at + i })), r.at + 10)).toHaveLength(4);
     expect(readReached(r)).toEqual(r);
     expect(readReached({ ...r, price: "3" })).toBeNull();
   });
@@ -147,7 +147,7 @@ describe("1.0.7: the export says what it covers", () => {
   });
   it("shows complete, partial or missing for each chain before the download, and warns about amounts", () => {
     const ui = read("../src/ui/extras.tsx");
-    for (const t of ["Pearl: complete.", "Pearl: the most recent part only", "Ethereum: complete.", "Ethereum: incomplete (the public explorer gave only part of it", "Ethereum: not in the file, its history could not be read right now.", "Amounts are written in full, even when Hide amounts is on."]) expect(ui).toContain(t);
+    for (const t of ["Pearl: complete.", "Pearl: the most recent part only", "Ethereum: complete, as the public explorer Blockscout lists it.", "Ethereum: incomplete (the public explorer gave only part of it", "Ethereum: not in the file, its history could not be read right now.", "Amounts are written in full, even when Hide amounts is on."]) expect(ui).toContain(t);
     expect(ui).not.toContain("whole history");
     const app = read("../src/ui/app.tsx");
     expect(app).toContain('setEthCover("unavailable")');

@@ -4,7 +4,7 @@ import { WPRL_CONTRACT } from "./bridge";
 import { callData, NOT_RECORDED, signEthTx, type EthRpc } from "./eth";
 import { ambiguous, groupThousands } from "./amount";
 
-// Swapping wPRL and USDT on Uniswap v3 (Ethereum mainnet), from the wallet's
+// Swapping WPEARL and USDT on Uniswap v3 (Ethereum mainnet), from the wallet's
 // own Ethereum address. No account anywhere: the swap is a contract call.
 
 export const USDT = "0xdAC17F958D2ee523a2206206994597C13D831ec7";
@@ -68,7 +68,7 @@ export async function uniSwap(rpc: EthRpc, account: { address: string; privateKe
   const tokenIn = side === "sell" ? WPRL_CONTRACT : USDT;
   const spend = side === "sell" ? q.wprl : (q.usdt * (10_000n + slippageBps)) / 10_000n;
   const [balance, allowance] = await Promise.all([rpc.tokenBalance(tokenIn, account.address), rpc.allowance(tokenIn, account.address, UNI_ROUTER)]);
-  if (balance < spend) throw new Error(side === "sell" ? "Not enough wPRL on your Ethereum address" : "Not enough USDT on your Ethereum address");
+  if (balance < spend) throw new Error(side === "sell" ? "Not enough WPEARL on your Ethereum address" : "Not enough USDT on your Ethereum address");
   const send = async (to: string, data: Uint8Array, swap = false) => {
     const signed = signEthTx(await rpc.prepare(account.address, to, data), account.privateKey);
     return rpc.send(signed.raw, signed.hash, swap, account.address);
@@ -200,7 +200,7 @@ export interface Route {
 }
 
 /**
- * Best route between wPRL and any token: direct, through USDT, or through
+ * Best route between WPEARL and any token: direct, through USDT, or through
  * USDT then WETH. A few read-only calls; nothing is spent.
  */
 export async function findRoute(rpc: EthRpc, tokenIn: string, tokenOut: string, amountIn: bigint, retryMs = 500): Promise<Route> {
@@ -226,7 +226,7 @@ export async function findRoute(rpc: EthRpc, tokenIn: string, tokenOut: string, 
   };
   const best = (list: (Route | null)[]) => list.filter((r): r is Route => !!r).reduce<Route | null>((b, r) => (!b || r.amountOut > b.amountOut ? r : b), null);
   const other = same(tokenIn, WPRL_CONTRACT) ? tokenOut : tokenIn;
-  const selling = same(tokenIn, WPRL_CONTRACT); // wPRL is what the user gives
+  const selling = same(tokenIn, WPRL_CONTRACT); // WPEARL is what the user gives
   const order = (mid: string[]) => (selling ? [WPRL_CONTRACT, ...mid, other] : [other, ...mid.slice().reverse(), WPRL_CONTRACT]);
   const flip = (f: number[]) => (selling ? f : f.slice().reverse());
 
@@ -323,7 +323,7 @@ export async function swapRoute(
 
 /* -------------------------------------------------- PRL for ETH, both ways */
 
-/** An exact amount of wPRL bought with ETH: the route (ETH side first), and the ETH it costs at today's price. */
+/** An exact amount of WPEARL bought with ETH: the route (ETH side first), and the ETH it costs at today's price. */
 export interface EthBuy {
   tokens: string[];
   fees: number[];
@@ -341,7 +341,7 @@ export async function ethBuyQuote(rpc: EthRpc, wprl: bigint): Promise<EthBuy> {
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
   let unanswered = 0;
   const ask = async (tokens: string[], fees: number[]): Promise<EthBuy | null> => {
-    // The quote reads the route backwards: wPRL first, WETH last.
+    // The quote reads the route backwards: WPEARL first, WETH last.
     const reversed = encodePath(tokens.slice().reverse(), fees.slice().reverse());
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
@@ -378,7 +378,7 @@ export const ethBuyMax = (q: EthBuy, slippageBps = 100n): bigint => (q.eth * (10
  * Buy exactly `q.wprl` with ETH, in one Ethereum transaction and with no
  * permission step: the ETH travels with the transaction, the router keeps
  * only what the swap needs and gives the rest back in the same call. With
- * `fee`, the wallet's commission is taken from the wPRL received.
+ * `fee`, the wallet's commission is taken from the WPEARL received.
  */
 export async function ethBuy(rpc: EthRpc, account: { address: string; privateKey: Uint8Array }, q: EthBuy, onStep: (t: string) => void, fee?: { bips: bigint; recipient: string }, slippageBps = 100n): Promise<string> {
   const maxIn = ethBuyMax(q, slippageBps);

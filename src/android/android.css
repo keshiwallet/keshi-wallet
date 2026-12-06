@@ -1,0 +1,25 @@
+/* Keshi for Android: the wallet fills the phone's screen. */
+[data-app] body { width: 100vw; height: 100vh; }
+[data-app] #root { max-width: none; margin: 0; }
+[data-app] { -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+[data-app] .screen, html[data-app] .body { -webkit-overflow-scrolling: touch; }
+.bio { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 44px; margin-top: 4px; border: 1px solid var(--line); border-radius: 99px; background: transparent; color: var(--ink); font: 600 14px var(--ui); }
+.bio:disabled { opacity: .5; }
+.app-toast { position: fixed; left: 16px; right: 16px; bottom: 84px; z-index: 50; padding: 12px 14px; border-radius: 14px; background: var(--ink); color: var(--paper); font: 500 13px/1.4 var(--ui); box-shadow: 0 10px 30px rgba(0, 0, 0, .35); }
+/* A newer version is published (1.0.8): above the tabs, until Update or Later. */
+.update-banner { position: fixed; left: 12px; right: 12px; bottom: 84px; z-index: 40; display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 14px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); color: var(--ink); font: 500 13.5px/1.35 var(--ui); box-shadow: 0 10px 30px rgba(0, 0, 0, .3); }
+.update-banner span { flex: 1; min-width: 0; }
+.update-banner .btn.small { min-height: 34px; }
+
+/* Unlock screen on a phone (1.0.8). The dial (or the nacre layers) takes the room left above the form, centred in it,
+   and shrinks when the keyboard leaves less room, so it never covers "Welcome back." or the password. */
+[data-app] .unlock { justify-content: flex-start; --k: 1; }
+[data-app] .unlock .stage { position: relative; flex: 1 1 auto; min-height: 0; height: auto; transform: scale(var(--k)); transform-origin: 50% 50%; }
+[data-app] .unlock:not(.open) .stage > * { top: 50%; }
+[data-app] .unlock .form { flex: none; }
+@media (max-height: 640px) { [data-app] .unlock { --k: .88; } }
+@media (max-height: 580px) { [data-app] .unlock { --k: .76; } [data-app] .unlock .wm { margin-bottom: 4px; } }
+@media (max-height: 530px) { [data-app] .unlock { --k: .64; } }
+@media (max-height: 480px) { [data-app] .unlock { --k: .52; padding-bottom: 16px; } [data-app] .unlock .form { gap: 4px; } }
+@media (max-height: 430px) { [data-app] .unlock { --k: .4; } }
+@media (max-height: 380px) { [data-app] .unlock .stage { visibility: hidden; } }

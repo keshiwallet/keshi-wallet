@@ -139,8 +139,8 @@ export function PriceAlertSetting({ price }: { price: number | null }) {
 
 export type EthCover = "complete" | "partial" | "unavailable" | "off" | "none";
 const ETH_COVER: Record<Exclude<EthCover, "none">, string> = {
-  complete: "Ethereum: complete.",
-  partial: "Ethereum: incomplete (the public explorer gave only part of it, or has more than Keshi reads).",
+  complete: "Ethereum: complete, as the public explorer Blockscout lists it.",
+  partial: "Ethereum: incomplete (the public explorer gave only part of it, an answer Keshi could not read whole, or more than Keshi reads).",
   unavailable: "Ethereum: not in the file, its history could not be read right now.",
   off: "Ethereum: not in the file (Check Ethereum automatically is off in Settings).",
 };

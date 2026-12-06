@@ -31,7 +31,7 @@ describe("Bridge", () => {
 });
 
 describe("Swap", () => {
-  it("offers Max: all the wPRL, or the ETH left after the fee reserve", () => {
+  it("offers Max: all the WPEARL, or the ETH left after the fee reserve", () => {
     expect(app).toContain("const spare = hold.eth - reserve;");
     expect(app).toContain('setAmount(core.formatUnits(spare, 18, 6).replace(/,/g, ""));');
   });

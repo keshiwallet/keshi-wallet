@@ -1,0 +1,13 @@
+# Files that were part of Keshi once and are gone for good. A copy of the code that still holds one of them
+# was updated by unzipping a new version over an old folder: delete them (or start from an empty folder).
+# `npm run release` and the tests stop while any of them is still there.
+# 1.0.7: NEAR Intents and the testnet Keshi swap
+src/core/keshiSwap.ts
+src/core/near.ts
+src/core/swapEvm.ts
+src/ext/swaps.ts
+test/fixtures-swap-evm.json
+test/keshi-swap-107.test.ts
+test/near-107.test.ts
+test/near-store-107.test.ts
+test/swap-evm-107.test.ts

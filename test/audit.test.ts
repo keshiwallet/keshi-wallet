@@ -245,7 +245,7 @@ describe("Ethereum recipients", () => {
     expect(c.ethRecipientProblem("0x123", own)).toMatch(/not an Ethereum address/);
     expect(c.ethRecipientProblem("0x8efC8EBff262e006B71fE4993886B4139E04c861", own)).toMatch(/typo/);
     expect(c.ethRecipientProblem(own.toLowerCase(), own)).toMatch(/your own/);
-    expect(c.ethRecipientProblem(c.WPRL_CONTRACT, own)).toMatch(/wPRL token contract/);
+    expect(c.ethRecipientProblem(c.WPRL_CONTRACT, own)).toMatch(/WPEARL token contract/);
     expect(c.ethRecipientProblem("0x" + "0".repeat(40), own)).toMatch(/zero address/);
     expect(c.ethRecipientProblem("0x8Efc8EBff262e006B71fE4993886B4139E04c861", own)).toBeNull();
     expect(c.ethRecipientProblem("0x8efc8ebff262e006b71fe4993886b4139e04c861", own)).toBeNull();
@@ -268,7 +268,7 @@ describe("Ethereum sends", () => {
     await expect(c.planEthSend(rpc(), ME, TO, 10n ** 16n, { eth: 10n ** 16n })).rejects.toThrow("NO_ETH_FOR_FEE");
     await expect(c.planEthSend(rpc(), ME, TO, 2n * 10n ** 16n, { eth: 10n ** 16n })).rejects.toThrow(/do not hold that much/);
   });
-  it("sends wPRL as a token transfer to the recipient, with no ETH value", async () => {
+  it("sends WPEARL as a token transfer to the recipient, with no ETH value", async () => {
     const p = await c.planEthSend(rpc(60_000n), ME, TO, 25_00000000n, { eth: 10n ** 16n, token: 100_00000000n }, c.WPRL_CONTRACT);
     expect(p.tx.to).toBe(c.WPRL_CONTRACT);
     expect(p.tx.value).toBe(0n);

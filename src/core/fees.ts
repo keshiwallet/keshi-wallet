@@ -49,7 +49,7 @@ export function swapFee(config = cfg): { bips: bigint; recipient: string; label:
   return { bips: BigInt(Math.round(pct * 100)), recipient: a, label: `${Number(pct.toFixed(2))}%` };
 }
 
-/** Keshi's share when buying wPRL with USDT from another chain, asked of LI.FI and paid into its fee collector for the Keshi integration. */
+/** Keshi's share when buying WPEARL with USDT from another chain, asked of LI.FI and paid into its fee collector for the Keshi integration. */
 export function usdtBuyFee(config = cfg): { bips: bigint; recipient: string; label: string } | undefined {
   const pct = config.usdtBuyPercent ?? config.swapPercent ?? 0;
   const base = swapFee({ ...config, swapPercent: pct });
