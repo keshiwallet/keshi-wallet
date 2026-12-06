@@ -3,3 +3,9 @@ dist/
 release/
 *.zip
 .DS_Store
+
+# Signing keys never go in the repository
+*.p12
+*.jks
+*.keystore
+*.pem
